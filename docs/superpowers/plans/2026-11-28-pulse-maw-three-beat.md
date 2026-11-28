@@ -1,6 +1,6 @@
 # Pulse Maw three-beat prototype — Gines
 
-Status: PLANNED. The one-cycle technical checkpoint remains verified and unchanged. This next checkpoint is a separate, opt-in prototype, on `dot/pulse-maw-three-beat`. Do not touch either `main`, canonical Map 04, normal campaign routing, saves, progression, or the one-cycle scene/evidence. No promotion or wider boss/character evolution is implied.
+Status: PASS (isolated technical and rendered checkpoint only). The one-cycle technical checkpoint remains verified and unchanged. This next checkpoint is a separate, opt-in prototype, on `dot/pulse-maw-three-beat`. Do not touch either `main`, canonical Map 04, normal campaign routing, saves, progression, or the one-cycle scene/evidence. No promotion or wider boss/character evolution is implied.
 
 ## Contract
 - The game clock owns READY (0.40 s) → [WARN (0.80 s) → BEAT (0.20 s)] ×3 → INHALE (1.40 s) → READY. Each WARN independently locks its center at entry and preserves it through its own BEAT. The 120 px danger radius and stock in-range/invulnerability/energy/cooldown behavior remain. Each BEAT evaluates exactly once and plays at most one cue; being outside or invulnerable is not a successful hit. Stock Burst can affect the target only during inhale and at most once per window.
@@ -16,8 +16,14 @@ Status: PLANNED. The one-cycle technical checkpoint remains verified and unchang
 ## Status gates
 | Gate | State |
 |---|---|
-| Detailed scoped plan and pre-code Advisor review | READY |
-| Implementation and named Godot regressions | NOT RUN |
-| Genuine pack + real windowed visual evidence | NOT RUN |
-| Independent exact review | NOT RUN |
+| Detailed scoped plan and pre-code Advisor review | PASS |
+| Implementation and named Godot regressions | PASS |
+| Genuine pack + real windowed visual evidence | PASS |
+| Independent exact review | PASS |
 | Human playability and production rollout | OUT OF SCOPE |
+
+## Verified evidence (isolated technical scope)
+
+- [Exact Gines Godot 4.7.2 run](https://github.com/rua-den/gines/actions/runs/46175275818) and [windowed artifact 15274984877](https://github.com/rua-den/gines/actions/runs/46175275818/artifacts/15274984877), implementation `921fbf75023495d2f8eab553c9a6aee3820c00bf`. Exact unchanged seed-1 Assets pin verifies and imports; no new asset generation or binary change required.
+- Full check: 15/15 three-beat and 9/9 original, Map 04, M5 verdict and campaign regression. The deliberate extra cue mutation failed. Actual windowed Xvfb captures: three re-rendered one-cycle frames (byte identical to the older evidence) and seven new 960×540 frames. WARN at 0.750 s locks the same respective center through BEAT. Crested, Forked, Trident and exposed core readable in grayscale. Scripted normal controller inputs dodged all three and landed one stock Burst.
+- Independent Advisor verified the exact SHA, PNG checksums/provenance, normal gates and visual readability. No runner MP4 available. The scene uses Dummy audio for automated verification, not a listening or human playtest. No canonical changes or merge, and no claim about the separate human-facing Campaign 01–09 test.
