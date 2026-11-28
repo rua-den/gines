@@ -37,7 +37,9 @@ Each boss should demand a different readable dodge and still admit the earlier s
 
 ### Phase B2: Gnawer — prototype only
 - [x] Standalone experimental burrow, visible committed bite ellipse and 1.3 s exposed underside; standalone 18/18, existing fallback-stage test still green, isolated from campaign.
-- [ ] Integrate into Map06, prove the ordinary Map06 entry reaches it and readable dodge plus J completes it in a real window. Keep the real ability status separate.
+- [ ] Normal Map06 scene: RED on Bloom, then wire the Gnawer to the actual player and stock defeat/retry without relying on a physical gate. Match canonical/runtime JSON bytes and whitelist. Keep Map06 partial: run, jump and limb strike stay planned; no gate, save or input scheme changes.
+- [ ] Prove the 0.8 s burrow and committed bite with ellipse bounds, under/above ordinary movement escape, an honest recoil hint, and 1.3 s return-burst window. Confirm a genuinely fatal bite sends the player to shelter with evolution and no stale tell; finish only once after six real bursts.
+- [ ] Verify existing Map06 tests and standalone demo (including expected zero-energy failure), full Godot regression, normal scripted 01→09→title with untouched save, and exact desktop render/keyboard play in Map06. Seek independent source review. Keep blind player and Windows feel separate.
 - [ ] Follow with Sentinel (Map07), Overgrowth (Map08), then real optional abilities and a fresh blind 01→09 playthrough. Do not mark any upcoming phase passed on the standalone prototype.
 
 ## Follow-up
