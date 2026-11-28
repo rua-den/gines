@@ -1,6 +1,6 @@
 # Pulse Maw one-cycle pilot — Gines
 
-Status: PLANNED (approved to start; no implementation claim). Base: reviewed Gines asset refresh PR #7 head 99d307004f0746428547003487cb7837dbb04fab. Branch: dot/pulse-maw-pilot. Counterpart: rua-den/assets-creator:dot/pulse-maw-pilot.
+Status: PASS (verified one-cycle technical checkpoint only; human playtest open). Base: reviewed Gines asset refresh PR #7 head 99d307004f0746428547003487cb7837dbb04fab. Branch: dot/pulse-maw-pilot. Counterpart: rua-den/assets-creator:dot/pulse-maw-pilot.
 
 ## Cross-repo contract v1
 
@@ -21,8 +21,11 @@ The approved pilot is exactly one attack cycle in an isolated Gines demo using a
 
 | Gate | Status | Evidence |
 |---|---|---|
-| Draft plan | PLANNED | User approved pilot start |
-| Gines one-cycle test | NOT RUN | none |
-| Genuine Rust pack integration | NOT RUN | none |
-| Rendered evidence and independent review | NOT RUN | none |
-| Human feel / full three-beat scope | OUT OF SCOPE | not approved by this checkpoint |
+| Detailed plan and isolated implementation | PASS | Exact reviewed Gines head `e5aef3addaf028cb94fd10d74d36165732d2fb7b`; canonical Map 04 and campaign routing unchanged. |
+| Godot 4.7.2 one-cycle gameplay | PASS | Pilot 9/9; locked radius, one hit, inhale-only stock Burst, zero-energy recovery, pause/retry and missing-pack negative. Map 04, M5 and campaign regressions passed. |
+| Genuine Rust pack integration | PASS | Exact Assets `259c4852a38607572d60a8c054b438804e4b50f7` from [Rust pack run](https://github.com/rua-den/assets-creator/actions/runs/46170672659) and [verified pack artifact #15272624188](https://github.com/rua-den/assets-creator/actions/runs/46170672659/artifacts/15272624188); external checksum and all files verified before import. |
+| Windowed evidence and independent review | PASS | [Gines test and render run](https://github.com/rua-den/gines/actions/runs/46171645242) and [windowed evidence #15273807969](https://github.com/rua-den/gines/actions/runs/46171645242/artifacts/15273807969). Three verified 960×540 frames: late WARN at 0.750 s after the strip ends, BEAT at the same center, and INHALE. Scripted demo confirms one dodge and one accepted Burst. No MP4 uploaded. |
+| Human play feel and audio listening | OPEN | Audio cue and pause passed automated checks, not a listening test. |
+| Three-beat scope / M4 or M5 signoff / merge | OUT OF SCOPE | Stop at this single-cycle pilot on its own branch. |
+
+Exact handoff archive SHA-256: `3e7be948132afecb120e8eeb21454a008f3c46a44f569c31673d6603fc2ea47c`. CI links above refer to the tested implementation commits; this status update changes documentation only.
