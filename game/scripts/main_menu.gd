@@ -19,7 +19,11 @@ const PANEL_MAIN := "MAIN"
 const PANEL_MAP_SELECT := "MAP_SELECT"
 const PANELS: Array[String] = [PANEL_TITLE, PANEL_MAIN, PANEL_MAP_SELECT]
 
-const MAIN_ENTRIES: Array[String] = ["New Game", "Continue", "Campaign", "Map Select", "Quit"]
+const MAIN_ENTRIES: Array[String] = [
+	"Reset Prototype Progress", "Continue Region Slice", "Campaign (Maps 01–09)",
+	"Map Select", "Quit",
+]
+const CAMPAIGN_ENTRY := 2
 const CAMPAIGN_PATH := "res://scenes/campaign.tscn"
 
 ## Honest status markers: "code exists", "placeholder", "proposed placeholder".
@@ -164,7 +168,7 @@ func _build_ui() -> void:
 			Rect2(48, 72 + i * 40, 304, 36))
 		_main_panel.add_child(row)
 		_main_labels.append(row)
-	_main_note = _make_label("", 15, GOLD, Rect2(24, 258, 352, 48))
+	_main_note = _make_label("", 15, GOLD, Rect2(24, 270, 352, 48))
 	_main_panel.add_child(_main_note)
 
 	# Map Select view.
@@ -195,11 +199,11 @@ func _refresh() -> void:
 		_main_labels[i].add_theme_color_override("font_color",
 			GOLD if selected else DIM)
 	if confirming_new_game:
-		_main_note.text = "Erase progress? interact again"
+		_main_note.text = "Erase prototype save and open Map Select?\nE / Space — erase  •  J / Esc — cancel"
 	elif no_progress_shown:
 		_main_note.text = "No progress to continue."
 	else:
-		_main_note.text = "W/S — move  •  E — select  •  J / Esc — back"
+		_main_note.text = "W/S — move  •  E/Space — select  •  J/Esc — back"
 
 	for i in _map_labels.size():
 		var e: Dictionary = MAP_ENTRIES[i]
@@ -213,11 +217,11 @@ func _refresh() -> void:
 
 # ------------------------------------------------------------------- actions
 
-func _show(next: String) -> void:
+func _show(next: String, initial_selection: int = 0) -> void:
 	if not PANELS.has(next):
 		return
 	panel = next
-	selection = 0
+	selection = initial_selection
 	confirming_new_game = false
 	no_progress_shown = false
 	_refresh()
@@ -244,7 +248,7 @@ func on_move_down() -> void:
 func on_interact() -> void:
 	match panel:
 		PANEL_TITLE:
-			_show(PANEL_MAIN)
+			_show(PANEL_MAIN, CAMPAIGN_ENTRY)
 		PANEL_MAIN:
 			_activate_main()
 		PANEL_MAP_SELECT:
@@ -266,7 +270,7 @@ func on_back() -> void:
 
 func _activate_main() -> void:
 	match selection:
-		0: # New Game — destructive, requires two-step confirmation.
+		0: # Reset Prototype Progress — destructive, requires two presses.
 			if confirming_new_game:
 				SaveState.clear(save_path)
 				confirming_new_game = false
@@ -280,7 +284,7 @@ func _activate_main() -> void:
 				_refresh()
 			else:
 				_request_scene("res://scenes/region_slice.tscn")
-		2: # Campaign — sequential map01..map09 run.
+		CAMPAIGN_ENTRY: # Campaign — sequential map01..map09 run.
 			_request_scene(CAMPAIGN_PATH)
 		3: # Map Select.
 			_show(PANEL_MAP_SELECT)
@@ -329,7 +333,7 @@ func evaluate_menu(facts: Dictionary) -> Array[String]:
 			failures.append("status: a stage label must not say Approved or final")
 	if facts.has("confirming") and bool(facts["confirming"]) \
 			and facts.has("panel") and str(facts["panel"]) != PANEL_MAIN:
-		failures.append("confirm: New Game confirmation is only valid on MAIN")
+		failures.append("confirm: progress reset confirmation is only valid on MAIN")
 	if facts.has("save_cleared_before_confirm") and bool(facts["save_cleared_before_confirm"]):
 		failures.append("confirm: save must not be cleared before the second interact")
 	if facts.has("continue_without_save") and bool(facts["continue_without_save"]):

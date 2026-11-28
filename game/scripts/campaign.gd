@@ -134,6 +134,8 @@ func _load_stage(index: int) -> void:
 		push_error("[CAMPAIGN] cannot load stage " + MAP_PATHS[index])
 		return
 	current_stage = packed.instantiate()
+	if current_stage is MapStage:
+		(current_stage as MapStage).show_campaign_objective = true
 	add_child(current_stage)
 
 

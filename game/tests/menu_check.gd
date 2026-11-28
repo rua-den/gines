@@ -3,8 +3,8 @@ extends SceneTree
 ##
 ## Contract (see main_menu.gd):
 ##   * A fresh menu is on TITLE with selection 0.
-##   * interact on TITLE opens MAIN; move_up/move_down wrap on the entry lists.
-##   * New Game needs two interact presses: the first only shows confirmation,
+##   * interact on TITLE opens MAIN on Campaign; move_up/move_down wrap.
+##   * Reset Prototype Progress needs two interact presses: first confirms,
 ##     the second clears the save and opens MAP_SELECT. attack/pause cancels.
 ##   * Continue with no save stays on MAIN and reports a named failure.
 ##   * MAP_SELECT lists every stage with an honest status marker and routes each
@@ -16,9 +16,9 @@ extends SceneTree
 ##     --script res://tests/menu_check.gd
 ## Exit code 0 = all cases pass, 1 = at least one failure.
 
-const EXPECTED_CASES := 14
+const EXPECTED_CASES := 15
 
-# New Game / Continue / Campaign / Map Select / Quit = 5 entries.
+# Reset Prototype Progress / Continue Region Slice / Campaign / Map Select / Quit.
 const EXPECTED_MAIN_COUNT := 5
 # Region Slice + map01..map09 = 10 entries.
 const EXPECTED_MAP_COUNT := 10
@@ -49,6 +49,16 @@ var _failed := 0
 func _frames(n: int) -> void:
 	for i in n:
 		await physics_frame
+
+
+func _tap_key(code: Key) -> void:
+	var event := InputEventKey.new()
+	event.physical_keycode = code
+	event.pressed = true
+	get_root().push_input(event)
+	var release := event.duplicate() as InputEventKey
+	release.pressed = false
+	get_root().push_input(release)
 
 
 func _check(label: String, ok: bool, detail: String = "") -> void:
@@ -89,9 +99,9 @@ func _case_fresh_is_title() -> void:
 func _case_title_interact_opens_main() -> void:
 	var menu := _make_menu()
 	await _frames(2)
-	menu.on_interact()
-	var ok: bool = menu.panel == "MAIN" and menu.selection == 0
-	_check("interact on TITLE opens MAIN", ok,
+	_tap_key(KEY_E)
+	var ok: bool = menu.panel == "MAIN" and menu.selection == 2
+	_check("E on TITLE opens MAIN focused on Campaign", ok,
 		"panel=%s selection=%d" % [menu.panel, menu.selection])
 	await _dispose(menu)
 
@@ -116,13 +126,19 @@ func _case_new_game_first_interact_only_confirms() -> void:
 	await _frames(2)
 	SaveState.write(SAVE_PATH, {"evolved": true, "nutrition": 30.0})
 	menu.on_interact() # MAIN
-	menu.selection = 0 # New Game
+	menu.on_move_up()
+	menu.on_move_up() # Reset Prototype Progress
 	menu.on_interact() # first confirmation press
+	var note: Label = menu.get("_main_note")
+	var clear_warning := note.text.contains("Erase prototype save") \
+		and note.text.contains("open Map Select") \
+		and _fits_main_panel(note)
 	var ok: bool = menu.confirming_new_game and menu.panel == "MAIN" \
-		and not SaveState.read(SAVE_PATH).is_empty()
-	_check("first New Game interact only confirms", ok,
-		"confirming=%s panel=%s save=%s" % [
-			menu.confirming_new_game, menu.panel, SaveState.read(SAVE_PATH)])
+		and not SaveState.read(SAVE_PATH).is_empty() and clear_warning
+	_check("first reset press warns and leaves save intact", ok,
+		"confirming=%s panel=%s warning=%s warning_size=%s/%s save=%s" % [
+			menu.confirming_new_game, menu.panel, clear_warning,
+			note.get_minimum_size(), note.size, SaveState.read(SAVE_PATH)])
 	await _dispose(menu)
 
 
@@ -131,11 +147,13 @@ func _case_new_game_second_interact_clears_and_routes() -> void:
 	await _frames(2)
 	SaveState.write(SAVE_PATH, {"evolved": true, "nutrition": 30.0})
 	menu.on_interact() # MAIN
+	menu.on_move_up()
+	menu.on_move_up() # Reset Prototype Progress
 	menu.on_interact() # confirm
 	menu.on_interact() # second press: clear + Map Select
-	var ok: bool = not menu.confirming_new_game and menu.panel == "MAP_SELECT" \
+	var ok: bool = not menu.confirming_new_game and menu.panel == "MAP_SELECT" and menu.selection == 0 \
 		and SaveState.read(SAVE_PATH).is_empty()
-	_check("second New Game interact clears + Map Select", ok,
+	_check("second reset press clears save and opens Map Select", ok,
 		"confirming=%s panel=%s save_empty=%s" % [
 			menu.confirming_new_game, menu.panel, SaveState.read(SAVE_PATH).is_empty()])
 	await _dispose(menu)
@@ -146,11 +164,13 @@ func _case_attack_cancels_confirmation() -> void:
 	await _frames(2)
 	SaveState.write(SAVE_PATH, {"evolved": true, "nutrition": 30.0})
 	menu.on_interact() # MAIN
+	menu.on_move_up()
+	menu.on_move_up() # Reset Prototype Progress
 	menu.on_interact() # confirm
 	menu.on_back() # attack/pause cancels
 	var ok: bool = not menu.confirming_new_game and menu.panel == "MAIN" \
 		and not SaveState.read(SAVE_PATH).is_empty()
-	_check("attack cancels New Game confirmation", ok,
+	_check("attack cancels reset confirmation", ok,
 		"confirming=%s panel=%s save=%s" % [
 			menu.confirming_new_game, menu.panel, SaveState.read(SAVE_PATH)])
 	await _dispose(menu)
@@ -160,13 +180,29 @@ func _case_continue_without_save_stays() -> void:
 	var menu := _make_menu()
 	await _frames(2)
 	menu.on_interact() # MAIN
-	menu.selection = 1 # Continue
+	menu.on_move_up() # Continue Region Slice
 	menu.on_interact()
 	var failures := menu.evaluate_menu({"continue_without_save": menu.no_progress_shown})
 	var named: bool = not failures.is_empty() and failures[0].begins_with("continue:")
-	_check("Continue with no save stays on MAIN", menu.panel == "MAIN" and named,
+	_check("Continue without a save stays on MAIN",
+		menu.panel == "MAIN" and named and menu.last_scene_request.is_empty(),
 		"panel=%s no_progress=%s failures=%s" % [
 			menu.panel, menu.no_progress_shown, failures])
+	await _dispose(menu)
+
+
+func _case_continue_with_save_requests_region_slice() -> void:
+	var menu := _make_menu()
+	await _frames(2)
+	SaveState.write(SAVE_PATH, {"evolved": true, "nutrition": 30.0})
+	var before := SaveState.read(SAVE_PATH)
+	_tap_key(KEY_E) # TITLE -> MAIN
+	_tap_key(KEY_W) # Continue Region Slice
+	_tap_key(KEY_E)
+	var path := menu.last_scene_request
+	_check("Continue with a save routes to Region Slice",
+		path == "res://scenes/region_slice.tscn" and SaveState.read(SAVE_PATH) == before,
+		"path=%s save=%s" % [path, SaveState.read(SAVE_PATH)])
 	await _dispose(menu)
 
 
@@ -232,7 +268,7 @@ func _case_back_and_quit() -> void:
 	menu.selection = 3 # Map Select
 	menu.on_interact()
 	menu.on_back() # attack/pause returns to MAIN
-	var back_ok: bool = menu.panel == "MAIN"
+	var back_ok: bool = menu.panel == "MAIN" and menu.selection == 0
 	menu.selection = 4 # Quit
 	menu.on_interact()
 	var ok: bool = back_ok and menu.quit_requested
@@ -241,22 +277,39 @@ func _case_back_and_quit() -> void:
 	await _dispose(menu)
 
 
+func _fits_main_panel(label: Label) -> bool:
+	var pane := label.get_parent() as Panel
+	var minimum := label.get_minimum_size()
+	return minimum.x <= label.size.x and minimum.y <= label.size.y \
+		and Rect2(Vector2.ZERO, pane.size).encloses(Rect2(label.position, label.size)) \
+		and Rect2(0, 0, 960, 540).encloses(Rect2(pane.position, pane.size))
+
+
 func _case_main_has_campaign_entry() -> void:
 	var menu := _make_menu()
 	await _frames(2)
-	var entries: Array = menu.MAIN_ENTRIES
-	var count_ok: bool = entries.size() == EXPECTED_MAIN_COUNT
-	var label_ok: bool = entries.size() > 2 and str(entries[2]) == "Campaign"
-	menu.on_interact() # MAIN
-	menu.selection = 2 # Campaign
-	menu.on_interact()
+	SaveState.write(SAVE_PATH, {"evolved": true, "nutrition": 30.0})
+	var before := SaveState.read(SAVE_PATH)
+	_tap_key(KEY_E) # TITLE -> MAIN
+	var labels: Array = menu.get("_main_labels")
+	var label_ok: bool = labels.size() == EXPECTED_MAIN_COUNT \
+		and str(labels[0].text).strip_edges() == "Reset Prototype Progress" \
+		and str(labels[1].text).strip_edges() == "Continue Region Slice" \
+		and str(labels[2].text) == "› Campaign (Maps 01–09)"
+	var fit_ok := true
+	for row: Label in labels:
+		fit_ok = fit_ok and _fits_main_panel(row)
+	var note: Label = menu.get("_main_note")
+	fit_ok = fit_ok and _fits_main_panel(note) \
+		and labels[-1].position.y + labels[-1].size.y <= note.position.y
+	_tap_key(KEY_E) # actual default selection; no direct state writes
 	var path := str(menu.last_scene_request)
 	var route_ok: bool = path == "res://scenes/campaign.tscn" \
 		and ResourceLoader.exists(path)
 	var rule := menu.evaluate_menu({"path": path})
-	_check("Main has 5 entries and Campaign routes to the campaign", count_ok and label_ok \
-		and route_ok and rule.is_empty(),
-		"count=%d label=%s path=%s rule=%s" % [entries.size(), label_ok, path, rule])
+	_check("highlighted Campaign E opens its scene without touching save",
+		label_ok and fit_ok and route_ok and rule.is_empty() and SaveState.read(SAVE_PATH) == before,
+		"labels=%d wording=%s fit=%s path=%s rule=%s" % [labels.size(), label_ok, fit_ok, path, rule])
 	await _dispose(menu)
 
 
@@ -272,7 +325,7 @@ func _case_map_select_scene_opens_directly() -> void:
 	get_root().add_child(direct)
 	await _frames(2)
 	var initial_ok: bool = direct.initial_panel == "MAP_SELECT"
-	var panel_ok: bool = direct.panel == "MAP_SELECT"
+	var panel_ok: bool = direct.panel == "MAP_SELECT" and direct.selection == 0
 	var entries_ok: bool = direct.MAP_ENTRIES.size() == EXPECTED_MAP_COUNT
 	_check("map_select.tscn opens directly on MAP_SELECT", initial_ok and panel_ok and entries_ok,
 		"initial=%s panel=%s maps=%d" % [
@@ -305,6 +358,7 @@ func _init() -> void:
 	await _case_new_game_second_interact_clears_and_routes()
 	await _case_attack_cancels_confirmation()
 	await _case_continue_without_save_stays()
+	await _case_continue_with_save_requests_region_slice()
 	await _case_map_select_entries_honest()
 	await _case_map_select_paths_correct()
 	await _case_selecting_entry_requests_scene()

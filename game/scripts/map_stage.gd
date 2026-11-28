@@ -88,6 +88,7 @@ const HAZARD_EDGE := Color(0.95, 0.78, 0.31)
 const HUD_TEAL := Color(0.56, 0.96, 0.89)
 const HUD_GOLD := Color(0.95, 0.76, 0.31)
 const DIM := Color(0.78, 0.82, 0.80)
+const RETRY_NOTICE_SECONDS := 2.4
 ## Procedural background palette. A tint per map keeps regions from looking
 ## identical without any authored asset. Exploration only — no approved art.
 const BACKGROUND_BASE := Color(0.02, 0.05, 0.07)
@@ -151,6 +152,10 @@ var change_scene_on_request: bool = true
 var last_scene_request: String = ""
 ## One-line, honest label for a built_from fallback boss (never an approval).
 var boss_fallback_label: String = ""
+## Campaign opts into player-facing Predator feedback; standalone keeps proof copy.
+var show_campaign_objective: bool = false
+var _retry_notice: Label = null
+var _retry_notice_left := 0.0
 var load_failures: Array[String] = []
 var room_rect: Rect2 = Rect2(0.0, 0.0, 1920.0, 1080.0)
 var _checkpoint_pos := Vector2.ZERO
@@ -627,6 +632,8 @@ func _clear_built() -> void:
 	hud = null
 	hud_status = null
 	planned_fallback_label = null
+	_retry_notice = null
+	_retry_notice_left = 0.0
 	completion_marker = null
 	boss_defeated = false
 	completion_reported = false
@@ -909,6 +916,13 @@ func _build_hud() -> void:
 	hint.offset_top = 72.0
 	hint.offset_bottom = 96.0
 	layer.add_child(hint)
+	if show_campaign_objective and boss is Predator:
+		_retry_notice = _make_label("", 14, HUD_GOLD)
+		_retry_notice.name = "CampaignRetryNotice"
+		_retry_notice.offset_top = 98.0 if placeholder_grants.is_empty() else 124.0
+		_retry_notice.offset_bottom = _retry_notice.offset_top + 24.0
+		_retry_notice.hide()
+		layer.add_child(_retry_notice)
 	if not placeholder_grants.is_empty():
 		# Honest HUD marker: planned abilities are explicit fallbacks, not
 		# implemented features. Present only on maps that use the planned tier.
@@ -928,7 +942,11 @@ func _update_hud() -> void:
 		hud_status.text = "Bloom %d/%d  •  %s" % [
 			int(boss.get("health")), int(boss.call("max_health")), str(boss.call("phase_name"))]
 	elif not boss_defeated and boss is Predator and not boss_fallback_label.is_empty():
-		hud_status.text = boss_fallback_label
+		if show_campaign_objective:
+			hud_status.text = "Predator: %d/%d HP  •  J: Burst when close, then back off" % [
+				(boss as Predator).health, Predator.MAX_HEALTH]
+		else:
+			hud_status.text = boss_fallback_label
 	elif boss_defeated:
 		hud_status.text = "The Rot Bloom has withered — the alcove is complete" \
 			if boss is BloomBoss else "The fallback foe has fallen — the alcove is complete"
@@ -1017,6 +1035,7 @@ func _on_burst_fired(at: Vector2) -> void:
 func retry() -> void:
 	if player == null or boss == null:
 		return
+	var died := player.dead
 	player.global_position = _checkpoint_pos
 	player.revive()
 	if boss.has_method("reset"):
@@ -1026,6 +1045,11 @@ func retry() -> void:
 		boss.set("defeated", false)
 	if camera != null:
 		camera.global_position = _checkpoint_pos
+	if died and _retry_notice != null:
+		var kept := "Evolution kept  •  " if player.evolved else ""
+		_retry_notice.text = "Back at shelter  •  %sPredator recovered" % kept
+		_retry_notice_left = RETRY_NOTICE_SECONDS
+		_retry_notice.show()
 	print(log_prefix(), " shelter retry")
 
 
@@ -1045,6 +1069,10 @@ func _process(delta: float) -> void:
 	if camera != null and is_instance_valid(camera):
 		camera.global_position = player.global_position
 	_update_hud()
+	if _retry_notice_left > 0.0:
+		_retry_notice_left -= delta
+		if _retry_notice_left <= 0.0:
+			_retry_notice.hide()
 	if _demo and _demo_zero_energy and player != null:
 		player.energy = 0.0
 	if _demo and not _demo_finished:

@@ -11,7 +11,7 @@ extends SceneTree
 ##     --script res://tests/campaign_check.gd
 ## Exit code 0 = all cases pass, 1 = at least one failure.
 
-const EXPECTED_CASES := 10
+const EXPECTED_CASES := 12
 const CAMPAIGN_SCENE := "res://scenes/campaign.tscn"
 const MENU_SCENE := "res://scenes/main_menu.tscn"
 
@@ -178,6 +178,71 @@ func _case_forcing_defeat_advances() -> void:
 			players, cameras, bool(_campaign.get("finished"))])
 
 
+func _case_predator_objective_only_in_campaign() -> void:
+	if not _guard("Predator objective is scoped to Campaign"):
+		return
+	var stage := _campaign.get("current_stage") as MapStage
+	var standalone := (load(EXPECTED_PATHS[0]) as PackedScene).instantiate() as MapStage
+	get_root().add_child(standalone)
+	stage.call("_update_hud")
+	var closed_ok := stage.hud_status.text.contains("gate closed")
+	for map: MapStage in [stage, standalone]:
+		map.player.nutrition = PlayerController.EVOLVE_COST
+		map.player.evolve()
+	var full := stage.hud_status.text
+	var foe := stage.boss as Predator
+	foe.take_damage(1)
+	stage.call("_update_hud")
+	var hurt := stage.hud_status.text
+	var fit := stage.hud_status.get_minimum_size().x <= 896.0
+	var unchanged := standalone.hud_status.text == standalone.boss_fallback_label \
+		and not standalone.boss_fallback_label.is_empty() \
+		and not standalone.has_node("UI/CampaignRetryNotice")
+	_check("Predator objective is scoped to Campaign", closed_ok and fit and unchanged \
+		and full == "Predator: 2/2 HP  •  J: Burst when close, then back off" \
+		and hurt == "Predator: 1/2 HP  •  J: Burst when close, then back off",
+		"gate_closed=%s initial='%s' hurt='%s' fits=%s standalone='%s'" % [
+			closed_ok, full, hurt, fit, standalone.hud_status.text])
+	standalone.free()
+
+
+func _case_predator_retry_notice() -> void:
+	var short_run := _make_campaign()
+	var stage := short_run.get("current_stage") as MapStage
+	var notice := stage.get_node_or_null("UI/CampaignRetryNotice") as Label
+	if notice == null:
+		_check("Predator contact loss reports shelter retry", false, "<notice missing>")
+		short_run.free()
+		return
+	var starts_hidden := not notice.visible
+	stage.player.nutrition = PlayerController.EVOLVE_COST
+	stage.player.evolve()
+	var foe := stage.boss as Predator
+	foe.take_damage(1)
+	var hit := stage.player.take_damage(PlayerController.MAX_HEALTH, foe.global_position)
+	var right_notice := notice.visible and notice.text == \
+		"Back at shelter  •  Evolution kept  •  Predator recovered"
+	var revived := not stage.player.dead and stage.player.evolved \
+		and foe.health == Predator.MAX_HEALTH
+	stage.on_pause()
+	stage.call("_process", 3.0)
+	var stays_while_paused := notice.visible
+	stage.on_resume()
+	stage.call("_process", 3.0)
+	var hides := not notice.visible
+	stage.restart()
+	var fresh := stage.get_node("UI/CampaignRetryNotice") as Label
+	var no_restart_message := not fresh.visible
+	stage.player.take_damage(PlayerController.MAX_HEALTH, stage.boss.global_position)
+	var no_false_evolve := fresh.visible \
+		and fresh.text == "Back at shelter  •  Predator recovered"
+	_check("Predator contact loss reports shelter retry", starts_hidden and hit and right_notice \
+		and revived and stays_while_paused and hides and no_restart_message and no_false_evolve,
+		"death=%s revive=%s pause=%s timeout=%s restart_hidden=%s unevolved_copy=%s" % [
+			right_notice, revived, stays_while_paused, hides, no_restart_message, no_false_evolve])
+	short_run.free()
+
+
 func _case_stage_complete_overlay() -> void:
 	if not _guard("STAGE N COMPLETE overlay is shown"):
 		return
@@ -310,6 +375,8 @@ func _init() -> void:
 	await _frames(2)
 	await _case_map_paths_exact()
 	await _case_initial_stage()
+	await _case_predator_objective_only_in_campaign()
+	await _case_predator_retry_notice()
 	await _case_forcing_defeat_advances()
 	await _case_stage_complete_overlay()
 	await _case_pause_freezes_campaign_timer()
