@@ -277,6 +277,11 @@ func _unhandled_input(event: InputEvent) -> void:
 			on_pause()
 		return
 	if not paused:
+		# A fresh interact at the alcove uses the normal evolution rules.
+		# Held interact still belongs to PlayerController's absorb channel.
+		if not _demo and is_instance_valid(player) and not player.dead \
+				and event.is_action_pressed("interact") and _try_evolve():
+			get_viewport().set_input_as_handled()
 		return
 	if event.is_action_pressed("move_up"):
 		on_pause_move_up()

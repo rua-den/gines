@@ -249,26 +249,59 @@ func _case_motes_and_zone() -> void:
 			zone.global_position if zone != null else "<none>", rule_ok])
 
 
+func _push_key(code: Key, key_echo: bool = false) -> void:
+	var event := InputEventKey.new()
+	event.physical_keycode = code
+	event.pressed = true
+	event.echo = key_echo
+	get_root().push_input(event)
+	var released := InputEventKey.new()
+	released.physical_keycode = code
+	get_root().push_input(released)
+
+
 func _case_gate_closed_then_open() -> void:
 	var gate := _stage.get("gate") as StaticBody2D if _stage != null else null
-	var p: Node = _stage.get("player") if _stage != null else null
-	var closed_before: bool = gate != null and int(gate.collision_layer) == 2 \
-		and not bool(_stage.call("gate_open"))
-	var evolved := false
-	if p != null:
-		p.set("nutrition", float(p.get("EVOLVE_COST")))
-		evolved = bool(p.call("evolve"))
+	var p := _stage.get("player") as PlayerController if _stage != null else null
+	var zone := _stage.get("zone") as EvolutionZone if _stage != null else null
+	if gate == null or p == null or zone == null:
+		_check("ordinary interact opens the physical gate once", false, "<no gate/player/zone>")
+		return
+	var closed_before: bool = gate.collision_layer == 2 and not bool(_stage.call("gate_open"))
+	var cost := PlayerController.EVOLVE_COST
+	p.global_position = zone.global_position
+	p.nutrition = cost - 1.0
+	_push_key(KEY_E)
+	var insufficient := not p.evolved and p.nutrition == cost - 1.0
+	p.nutrition = cost + 4.0
+	p.global_position = zone.global_position - Vector2(EvolutionZone.RADIUS + 1.0, 0.0)
+	_push_key(KEY_E)
+	var outside := not p.evolved and p.nutrition == cost + 4.0
+	p.global_position = zone.global_position
+	p.dead = true
+	_push_key(KEY_E)
+	p.dead = false
+	var defeated := not p.evolved and p.nutrition == cost + 4.0
+	_push_key(KEY_E, true)
+	var echo_ignored := not p.evolved and p.nutrition == cost + 4.0
+	_push_key(KEY_P)
+	var pause_open := paused
+	_push_key(KEY_E) # Resume only, not evolve.
+	var resume_only := pause_open and not paused and not p.evolved and p.nutrition == cost + 4.0
+	_push_key(KEY_SPACE) # The alternate binding is also a normal interact press.
+	var evolved_once := p.evolved and p.nutrition == 4.0
+	_push_key(KEY_E)
 	await _frames(1)
-	var open_after: bool = gate != null and int(gate.collision_layer) == 0 \
-		and bool(_stage.call("gate_open")) and not gate.visible
+	var open_after: bool = gate.collision_layer == 0 and bool(_stage.call("gate_open")) and not gate.visible
 	var bad := _failures({"evolved": true, "gate_open": false})
 	var good := _failures({"evolved": true, "gate_open": true})
 	var early := _failures({"evolved": false, "gate_open": true})
-	var ok: bool = closed_before and evolved and open_after \
+	var ok: bool = closed_before and insufficient and outside and defeated and echo_ignored and resume_only \
+		and evolved_once and p.nutrition == 4.0 and open_after \
 		and _has(bad, "gate") and not _has(good, "gate") and _has(early, "gate")
-	_check("gate stays closed until evolution, then opens", ok,
-		"closed_before=%s evolved=%s open_after=%s bad=%s early=%s" % [
-			closed_before, evolved, open_after, bad, early])
+	_check("ordinary interact opens the physical gate once", ok,
+		"closed=%s insufficient=%s outside=%s dead=%s echo=%s resume=%s evolved=%s remaining=%.0f open=%s" % [
+			closed_before, insufficient, outside, defeated, echo_ignored, resume_only, evolved_once, p.nutrition, open_after])
 
 
 func _case_boss_is_bloom() -> void:
