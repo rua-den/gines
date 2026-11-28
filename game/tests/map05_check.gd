@@ -9,9 +9,8 @@ extends SceneTree
 ##     implemented; they are reported as `placeholder_grants`.
 ##   - completion is reached with the implemented FALLBACK abilities (swim,
 ##     grip and the spike burst), never with the planned dash.
-##   - the planned boss `the_vine_lash` has NO built_from, so its documented
-##     Rot Bloom fallback resolves to a clearly LABELED BloomBoss placeholder
-##     (Proposed, design-only — never an approved enemy or art).
+##   - a distinct Vine Lash runs the horizontal sweep and recoil; only
+##     the dash remains a placeholder (player can still swim and burst).
 ##   - the signature geometry is two hard pillars and a low grip tunnel; the
 ##     traversal case climbs over pillar A, grips across the tunnel overhang,
 ##     and proves the safety clamp keeps the player in bounds.
@@ -341,32 +340,21 @@ func _case_planned_grants_are_placeholders() -> void:
 			json_status, json_fallback])
 
 
-func _case_boss_is_labeled_placeholder() -> void:
-	var boss: Node = _stage.get("boss") if _stage != null else null
-	var boss_id := str((_json.get("boss", {}) as Dictionary).get("id", ""))
-	var with_fallback := _failures({"boss_id": boss_id, "has_fallback": true})
-	var without_fallback := _failures({"boss_id": boss_id, "has_fallback": false})
-	var label_node: Node = boss.get_node_or_null("PlaceholderLabel") if boss != null else null
-	var label_text := str((label_node as Label).text) if label_node is Label else ""
-	var honest: bool = label_text.find("PLACEHOLDER") != -1 \
-		and label_text.find(boss_id) != -1 \
-		and label_text.find("not approved") != -1
-	var ok: bool = boss_id == "the_vine_lash" and boss is BloomBoss \
-		and int(boss.get("health")) == BloomBoss.MAX_HEALTH \
-		and boss.name == "BossPlaceholder" \
-		and bool(boss.get_meta("placeholder", false)) \
-		and str(boss.get_meta("boss_id", "")) == boss_id \
-		and honest and with_fallback.is_empty() \
-		and _has(without_fallback, "unsupported")
-	_check("planned boss is a labeled BloomBoss placeholder", ok,
-		"boss_id=%s boss=%s name=%s placeholder=%s meta=%s health=%s label=%s with_fb=%s without_fb=%s" % [
-			boss_id,
-			boss.get_script().get_global_name() if boss != null and boss.get_script() != null else "<none>",
-			boss.name if boss != null else "<none>",
-			boss.get_meta("placeholder", false) if boss != null else "?",
-			boss.get_meta("boss_id", "") if boss != null else "?",
-			boss.get("health") if boss != null else "?",
-			label_text, with_fallback, without_fallback])
+func _case_vine_lash() -> void:
+	var boss: Node = _stage.boss if _stage != null else null
+	var data: Dictionary = _json.get("boss", {})
+	var id := str(data.get("id", ""))
+	var identity := "" if boss == null else str(boss.get_script().get_global_name())
+	var ok: bool = id == "the_vine_lash" and identity == "VineLash" \
+		and data.get("engine_status") == "implemented" and data.get("fallback_until_implemented") == null \
+		and _json.get("stage_status") == "partial" \
+		and _failures({"boss_id": id, "has_fallback": false}).is_empty()
+	if boss != null:
+		ok = ok and boss.name == "VineLash" and boss.is_in_group("predator") \
+			and boss.get_node_or_null("PlaceholderLabel") == null \
+			and boss.get("player") == _stage.player
+	_check("Map05 spawns a bound Vine Lash, not a fake Bloom", ok,
+		"boss=%s status=%s fallback=%s" % [identity, data.get("engine_status"), data.get("fallback_until_implemented")])
 
 
 func _case_burst_window() -> void:
@@ -729,7 +717,7 @@ func _init() -> void:
 	await _case_motes_and_zone()
 	await _case_gate_closed_then_open()
 	await _case_planned_grants_are_placeholders()
-	await _case_boss_is_labeled_placeholder()
+	await _case_vine_lash()
 	await _case_burst_window()
 	await _case_completion_marker()
 	await _case_retry_preserves_progress()

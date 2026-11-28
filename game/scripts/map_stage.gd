@@ -23,7 +23,7 @@ const PLAYER_SCENE := "res://scenes/player.tscn"
 const SUPPORTED_MAP_IDS := ["map01", "map03", "map02", "map04", "map05", "map06", "map07", "map08", "map09"]
 ## map04's Pulse Maw now has a distinct playable three-beat runtime boss;
 ## other proposed encounters retain their documented, labeled fallbacks.
-const SUPPORTED_BOSS_IDS := ["rot_bloom", "the_pulse_maw", "the_convergence"]
+const SUPPORTED_BOSS_IDS := ["rot_bloom", "the_pulse_maw", "the_convergence", "the_vine_lash"]
 const SUPPORTED_BUILT_FROM := "Predator"
 const SUPPORTED_OBSTACLE_KINDS := ["static_slab", "gate", "hazard_zone"]
 ## Implemented upgrade grants (schema v1 whitelist). Adding an id here is an
@@ -390,6 +390,8 @@ func _boss_kind(boss_data: Dictionary) -> String:
 	var boss_id := str(boss_data.get("id", ""))
 	if boss_id == "the_convergence":
 		return "final_boss"
+	if boss_id == "the_vine_lash":
+		return "vine_lash"
 	if boss_id == "the_pulse_maw":
 		return "pulse_maw"
 	if SUPPORTED_BOSS_IDS.has(boss_id):
@@ -814,6 +816,8 @@ func _build_boss(data: Dictionary) -> void:
 			_spawn_bloom(boss_id, false)
 		"final_boss":
 			_spawn_final_boss(boss_id)
+		"vine_lash":
+			_spawn_vine_lash(boss_id)
 		"pulse_maw":
 			_spawn_pulse_maw(boss_id)
 		"built_from":
@@ -851,6 +855,17 @@ func _spawn_pulse_maw(boss_id: String) -> void:
 	add_child(maw)
 	maw.defeated.connect(_on_boss_defeated)
 	boss = maw
+
+
+func _spawn_vine_lash(boss_id: String) -> void:
+	var vine := VineLash.new()
+	vine.position = boss_pos
+	vine.name = "VineLash"
+	vine.set_meta("boss_id", boss_id)
+	vine.set_player(player)
+	add_child(vine)
+	vine.defeated.connect(_on_boss_defeated)
+	boss = vine
 
 
 func _spawn_bloom(boss_id: String, placeholder: bool) -> void:
@@ -957,6 +972,9 @@ func _update_hud() -> void:
 		hud_status.text = "Pulse Maw %d/%d  •  %s  •  Energy %.1f/%.0f" % [
 			int(boss.get("health")), int(boss.call("max_health")), str(boss.call("phase_name")),
 			player.energy, player.MAX_ENERGY]
+	elif not boss_defeated and boss is VineLash:
+		var vine := boss as VineLash
+		hud_status.text = "Vine Lash %d/%d  •  %s" % [vine.health, vine.max_health(), vine.phase_name()]
 	elif not boss_defeated and boss is BloomBoss:
 		hud_status.text = "Bloom %d/%d  •  %s" % [
 			int(boss.get("health")), int(boss.call("max_health")), str(boss.call("phase_name"))]
@@ -967,6 +985,9 @@ func _update_hud() -> void:
 		else:
 			hud_status.text = boss_fallback_label
 	elif boss_defeated:
+		if boss is VineLash:
+			hud_status.text = "The Vine Lash has fallen — the passage is clear"
+			return
 		if boss is PulseMawBoss:
 			hud_status.text = "The Pulse Maw is quiet — the passage is clear"
 		else:
@@ -1200,6 +1221,14 @@ func _demo_combat() -> void:
 		return
 	# BloomBoss keeps its weak-window gate; the built_from Predator fallback
 	# has no window and may burst whenever able to pay.
+	if boss is VineLash:
+		var vine := boss as VineLash
+		# The demo stays in ordinary burst range, vertically outside the lane.
+		var to_safe := vine.global_position + Vector2(-88.0, -58.0) - player.global_position
+		player.demo_dir = (to_safe - player.velocity * 0.14).limit_length(22.0) / 22.0
+		player.demo_attack_pressed = vine.is_vulnerable() \
+			and d <= PlayerController.BURST_RANGE - 8.0 and player.can_attack()
+		return
 	var window_open := false
 	if boss is BloomBoss:
 		window_open = (boss as BloomBoss).phase == "exposed"

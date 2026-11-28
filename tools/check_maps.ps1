@@ -25,7 +25,7 @@ function Check([bool]$Condition, [string]$File, [string]$Rule) {
 }
 
 $implementedUpgrades = @('surface_grip', 'crawl', 'absorption_channel', 'spike_ring', 'spike_burst', 'energy_pool')
-$implementedBosses = @('rot_bloom', 'the_pulse_maw', 'the_convergence')
+$implementedBosses = @('rot_bloom', 'the_pulse_maw', 'the_convergence', 'the_vine_lash')
 $implementedObstacleKinds = @('static_slab', 'gate')
 $validObstacleKinds = @('static_slab', 'gate', 'hazard_zone')
 $statuses = @('implemented', 'planned')

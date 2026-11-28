@@ -85,7 +85,7 @@ is the terminal `"birth"`. Birth itself stays an Open cinematic.
 Implemented ids today (the checker's whitelist; code exists, not owner-accepted):
 - upgrades: `surface_grip`, `crawl`, `absorption_channel`, `spike_ring`,
   `spike_burst`, `energy_pool`
-- bosses: `rot_bloom`, `the_pulse_maw`, `the_convergence`
+- bosses: `rot_bloom`, `the_pulse_maw`, `the_convergence`, `the_vine_lash`
 - obstacle kinds: `static_slab`, `gate`
 
 Everything else is `planned` and must state `fallback_until_implemented`.

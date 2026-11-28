@@ -76,14 +76,14 @@
     "id": "the_vine_lash",
     "name": "The Vine Lash",
     "kind": "hostile_organism",
-    "engine_status": "planned",
-    "loop": "A rooted tendril sweeps a long horizontal arc, then recoils.",
+    "engine_status": "implemented",
+    "loop": "Coils for 0.4 s, marks a horizontal sweep lane for 0.8 s, sweeps for 0.2 s, and then recoils.",
     "weak_window": "1.2 s recoil after each sweep.",
     "gate_requires": ["spike_ring"],
     "retry_rule": "shelter",
-    "softlock_fallback": "The sweep is readable and can also be grip-dodged above or below; dash is an option, not a requirement.",
-    "fallback_until_implemented": "Use the Rot Bloom's lash phase until the sweeping tendril is built.",
-    "solution": "Dash through the recoil, or grip to the ceiling and burst during the same window."
+    "softlock_fallback": "Swim above or below the marked lane. The ordinary spike burst remains sufficient and does not require dash.",
+    "fallback_until_implemented": null,
+    "solution": "Swim above or below the marked sweep lane, then use J when the recoil exposes the core."
   },
   "deferred_world_fields": {
     "visual_identity": { "value": null, "status": "Open" },
@@ -114,6 +114,6 @@
     "entry_requires": "map04.boss_defeated",
     "exit_unlocks": "map06"
   },
-  "stage_status": "planned",
+  "stage_status": "partial",
   "status": "Proposed"
 }
