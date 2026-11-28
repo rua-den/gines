@@ -1,0 +1,136 @@
+name: Gines Pulse Maw pilot evidence
+on:
+  push:
+    branches: [dot/pulse-maw-pilot]
+    paths:
+      - 'docs/pulse-maw-evidence/pulse_maw_pilot.lock.json'
+      - 'docs/pulse-maw-evidence/pulse_maw_pilot.zip'
+      - 'game/**'
+      - 'tools/install_pulse_maw_pack.py'
+      - '.github/workflows/pulse-maw-verification.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify-pilot:
+    if: github.ref == 'refs/heads/dot/pulse-maw-pilot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      LIBGL_ALWAYS_SOFTWARE: '1'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verify and install pinned native archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          base=docs/pulse-maw-evidence/pulse_maw_pilot
+          evidence="$RUNNER_TEMP/pulse-evidence"
+          mkdir -p "$evidence"
+          python3 tools/install_pulse_maw_pack.py "$base.zip" "$base.lock.json" --project game | tee "$evidence/archive.log"
+          cp "$base.lock.json" "$evidence/source-pack.json"
+          git rev-parse HEAD > "$evidence/gines-commit.txt"
+      - name: Prepare pinned Godot 4.7.2 and Xvfb
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! command -v xvfb-run >/dev/null || ! command -v xauth >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y xvfb xauth
+          fi
+          zip="$RUNNER_TEMP/godot.zip"
+          curl --fail --silent --show-error --location --retry 3 https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip -o "$zip"
+          printf '%s  %s\n' cadd3204e728a35d3f13adb7fd0d7902636b79f6b95c40c265eb73b6c35329e4 "$zip" | sha256sum -c
+          unzip -q "$zip" -d "$RUNNER_TEMP"
+          echo "GODOT=$RUNNER_TEMP/Godot_v4.7.2-stable_linux.x86_64" >> "$GITHUB_ENV"
+      - name: Import and verify the one-cycle pilot and canonical regressions
+        shell: bash
+        run: |
+          set -euo pipefail
+          evidence="$RUNNER_TEMP/pulse-evidence"
+          export XDG_DATA_HOME="$RUNNER_TEMP/gines-data"
+          export XDG_CACHE_HOME="$RUNNER_TEMP/gines-cache"
+          mkdir -p "$XDG_DATA_HOME" "$XDG_CACHE_HOME"
+          "$GODOT" --version | tee "$evidence/godot-version.txt"
+          "$GODOT" --headless --audio-driver Dummy --path game --import > "$RUNNER_TEMP/pulse-import.log" 2>&1 || { tail -60 "$RUNNER_TEMP/pulse-import.log"; exit 1; }
+          if grep -qE '(SCRIPT ERROR|^ERROR:)' "$RUNNER_TEMP/pulse-import.log"; then
+            tail -60 "$RUNNER_TEMP/pulse-import.log"
+            exit 1
+          fi
+          pids=()
+          scripts=(pulse_maw_pilot_check map04_check m5_verdict_check campaign_check)
+          for script in "${scripts[@]}"; do
+            mkdir -p "$XDG_DATA_HOME/$script"
+            XDG_DATA_HOME="$XDG_DATA_HOME/$script" "$GODOT" --headless --audio-driver Dummy --path game --script "res://tests/$script.gd" > "$evidence/$script.log" 2>&1 &
+            pids+=("$!")
+          done
+          failures=0
+          for i in "${!scripts[@]}"; do
+            if ! wait "${pids[$i]}"; then
+              tail -60 "$evidence/${scripts[$i]}.log"
+              failures=$((failures + 1))
+            fi
+          done
+          test "$failures" -eq 0
+          grep -F 'PULSE_MAW_PILOT RESULT: PASS' "$evidence/pulse_maw_pilot_check.log"
+          for script in map04_check m5_verdict_check campaign_check; do
+            grep -F "$script: ALL PASS" "$evidence/$script.log"
+          done
+      - name: Render the live pilot at 960x540 and verify the three phases
+        shell: bash
+        run: |
+          set -euo pipefail
+          evidence="$RUNNER_TEMP/pulse-evidence"
+          export XDG_DATA_HOME="$RUNNER_TEMP/gines-data"
+          export XDG_CACHE_HOME="$RUNNER_TEMP/gines-cache"
+          xvfb-run -a -s '-screen 0 1280x720x24 -nolisten tcp' "$GODOT" \
+            --audio-driver Dummy --rendering-method gl_compatibility --resolution 960x540 \
+            --fixed-fps 60 --disable-vsync --path game \
+            --script res://tests/pulse_maw_capture.gd -- --pulse-evidence-dir="$evidence" \
+            2>&1 | tee "$evidence/render.log"
+          grep -F 'PULSE_RENDER_OK:' "$evidence/render.log"
+          if grep -qE '(SCRIPT ERROR|^ERROR:|PULSE_RENDER_FAIL)' "$evidence/render.log"; then
+            exit 1
+          fi
+          python3 - "$evidence" <<'PY'
+          import hashlib, struct, sys
+          from pathlib import Path
+          evidence = Path(sys.argv[1])
+          seen = set()
+          for name in ("01-warning.png", "02-beat.png", "03-inhale.png"):
+              raw = (evidence / name).read_bytes()
+              assert raw[:8] == b"\x89PNG\r\n\x1a\n" and len(raw) > 4096, name
+              assert struct.unpack(">II", raw[16:24]) == (960, 540), name
+              seen.add(hashlib.sha256(raw).hexdigest())
+          assert len(seen) == 3, "phase evidence must show distinctly rendered frames"
+          PY
+          if command -v ffmpeg >/dev/null; then
+            # Optional silent clip; PNG gates above must not depend on ffmpeg.
+            if ! ffmpeg -hide_banner -loglevel error -y -framerate 30 -i "$evidence/movie-frames/%04d.png" \
+              -an -c:v libx264 -pix_fmt yuv420p -movflags +faststart "$evidence/pulse-maw-cycle.mp4"; then
+              rm -f "$evidence/pulse-maw-cycle.mp4"
+              echo '::warning::Optional clip encoding failed; three rendered PNGs are intact.'
+            fi
+          fi
+          (
+            cd "$evidence"
+            files=(./*.png ./*.txt source-pack.json)
+            if test -s pulse-maw-cycle.mp4; then files+=(pulse-maw-cycle.mp4); fi
+            sha256sum "${files[@]}" > EVIDENCE.sha256
+          )
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: pulse-maw-gines-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/pulse-evidence/*.png
+            ${{ runner.temp }}/pulse-evidence/*.mp4
+            ${{ runner.temp }}/pulse-evidence/*.log
+            ${{ runner.temp }}/pulse-evidence/*.txt
+            ${{ runner.temp }}/pulse-evidence/source-pack.json
+            ${{ runner.temp }}/pulse-evidence/EVIDENCE.sha256
+          if-no-files-found: error
+          retention-days: 14
