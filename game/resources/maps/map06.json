@@ -68,14 +68,14 @@
     "id": "the_gnawer",
     "name": "The Gnawer",
     "kind": "hostile_organism",
-    "engine_status": "planned",
-    "loop": "Burrows toward the player, surfaces to bite, then exposes its soft underside.",
+    "engine_status": "implemented",
+    "loop": "In the upper passage, dives for 0.4 s, commits to a horizontal burrow for 0.8 s, bites the marked ellipse for 0.22 s and then exposes its underside.",
     "weak_window": "1.3 s while the underside is exposed after a bite.",
     "gate_requires": ["spike_ring"],
     "retry_rule": "shelter",
-    "softlock_fallback": "The armoured front is optional to break: the existing spike burst reaches the exposed underside too.",
-    "fallback_until_implemented": "Use the Rot Bloom weak-window loop with a bur approaching animation.",
-    "solution": "Strike the underside with the new part, or spend burst energy for the same damage."
+    "softlock_fallback": "Basic swimming escapes the marked ellipse; spike burst damages the exposed underside. Shelter restores the player and restarts the encounter.",
+    "fallback_until_implemented": null,
+    "solution": "Swim above or below the marked bite. During the exposed window, burst while close enough and charged."
   },
   "deferred_world_fields": {
     "visual_identity": { "value": null, "status": "Open" },
@@ -106,6 +106,6 @@
     "entry_requires": "map05.boss_defeated",
     "exit_unlocks": "map07"
   },
-  "stage_status": "planned",
+  "stage_status": "partial",
   "status": "Proposed"
 }

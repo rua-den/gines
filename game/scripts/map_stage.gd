@@ -23,7 +23,7 @@ const PLAYER_SCENE := "res://scenes/player.tscn"
 const SUPPORTED_MAP_IDS := ["map01", "map03", "map02", "map04", "map05", "map06", "map07", "map08", "map09"]
 ## map04's Pulse Maw now has a distinct playable three-beat runtime boss;
 ## other proposed encounters retain their documented, labeled fallbacks.
-const SUPPORTED_BOSS_IDS := ["rot_bloom", "the_pulse_maw", "the_convergence", "the_vine_lash"]
+const SUPPORTED_BOSS_IDS := ["rot_bloom", "the_pulse_maw", "the_convergence", "the_vine_lash", "the_gnawer"]
 const SUPPORTED_BUILT_FROM := "Predator"
 const SUPPORTED_OBSTACLE_KINDS := ["static_slab", "gate", "hazard_zone"]
 ## Implemented upgrade grants (schema v1 whitelist). Adding an id here is an
@@ -383,13 +383,15 @@ func _load_map() -> Dictionary:
 	return {}
 
 
-## Resolves a boss block to one of four executable outcomes. A documented
+## Resolves a boss block to an executable runtime or a named fallback. A documented
 ## fallback is a non-empty `fallback_until_implemented` string. Unknown
 ## built_from entities are named failures, never an empty spawn.
 func _boss_kind(boss_data: Dictionary) -> String:
 	var boss_id := str(boss_data.get("id", ""))
 	if boss_id == "the_convergence":
 		return "final_boss"
+	if boss_id == "the_gnawer":
+		return "gnawer"
 	if boss_id == "the_vine_lash":
 		return "vine_lash"
 	if boss_id == "the_pulse_maw":
@@ -402,7 +404,7 @@ func _boss_kind(boss_data: Dictionary) -> String:
 		return "unsupported"
 	var built_from := str(boss_data.get("built_from", ""))
 	if built_from.is_empty():
-		# Maps 04-08 name no built_from entity: use a clearly labeled
+		# Remaining planned encounters with no built_from: use a clearly labeled
 		# BloomBoss-loop placeholder instead of silently spawning nothing.
 		return "placeholder"
 	if built_from == SUPPORTED_BUILT_FROM:
@@ -816,6 +818,8 @@ func _build_boss(data: Dictionary) -> void:
 			_spawn_bloom(boss_id, false)
 		"final_boss":
 			_spawn_final_boss(boss_id)
+		"gnawer":
+			_spawn_gnawer(boss_id)
 		"vine_lash":
 			_spawn_vine_lash(boss_id)
 		"pulse_maw":
@@ -866,6 +870,17 @@ func _spawn_vine_lash(boss_id: String) -> void:
 	add_child(vine)
 	vine.defeated.connect(_on_boss_defeated)
 	boss = vine
+
+
+func _spawn_gnawer(boss_id: String) -> void:
+	var gnawer := Gnawer.new()
+	gnawer.position = boss_pos
+	gnawer.name = "Gnawer"
+	gnawer.set_meta("boss_id", boss_id)
+	gnawer.set_player(player)
+	add_child(gnawer)
+	gnawer.defeated.connect(_on_boss_defeated)
+	boss = gnawer
 
 
 func _spawn_bloom(boss_id: String, placeholder: bool) -> void:
@@ -972,6 +987,9 @@ func _update_hud() -> void:
 		hud_status.text = "Pulse Maw %d/%d  •  %s  •  Energy %.1f/%.0f" % [
 			int(boss.get("health")), int(boss.call("max_health")), str(boss.call("phase_name")),
 			player.energy, player.MAX_ENERGY]
+	elif not boss_defeated and boss is Gnawer:
+		var gnawer := boss as Gnawer
+		hud_status.text = "Gnawer %d/%d  •  %s" % [gnawer.health, gnawer.max_health(), gnawer.phase_name()]
 	elif not boss_defeated and boss is VineLash:
 		var vine := boss as VineLash
 		hud_status.text = "Vine Lash %d/%d  •  %s" % [vine.health, vine.max_health(), vine.phase_name()]
@@ -985,6 +1003,9 @@ func _update_hud() -> void:
 		else:
 			hud_status.text = boss_fallback_label
 	elif boss_defeated:
+		if boss is Gnawer:
+			hud_status.text = "The Gnawer has fallen — the passage is clear"
+			return
 		if boss is VineLash:
 			hud_status.text = "The Vine Lash has fallen — the passage is clear"
 			return
@@ -1195,6 +1216,13 @@ func _demo_gate() -> void:
 		else:
 			_demo_maw_steer(bend, 8.0)
 		return
+	if boss is Gnawer:
+		var upper_passage := Vector2(1460, 180)
+		if player.global_position.distance_to(upper_passage) < 20.0:
+			_advance_demo(3)
+		else:
+			_demo_maw_steer(upper_passage, 8.0)
+		return
 	if player.global_position.x > gate_end_x + 90.0:
 		_advance_demo(3)
 		return
@@ -1218,6 +1246,15 @@ func _demo_combat() -> void:
 	var d := to_boss.length()
 	if boss is PulseMawBoss:
 		_demo_maw_combat(boss)
+		return
+	if boss is Gnawer:
+		var gnawer := boss as Gnawer
+		var safe_x: float = gnawer.bite_at.x if gnawer.phase != "idle" else float(boss_pos.x - 105.0)
+		var safe_point := Vector2(safe_x, boss_pos.y - 57.0)
+		var steer := safe_point - player.global_position - player.velocity * 0.14
+		player.demo_dir = steer.limit_length(22.0) / 22.0
+		player.demo_attack_pressed = gnawer.is_vulnerable() \
+			and d <= PlayerController.BURST_RANGE - 8.0 and player.can_attack()
 		return
 	# BloomBoss keeps its weak-window gate; the built_from Predator fallback
 	# has no window and may burst whenever able to pay.

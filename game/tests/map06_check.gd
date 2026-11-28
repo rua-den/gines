@@ -1,7 +1,7 @@
 extends SceneTree
 ## Headless rule check for the parameterized map06 stage ("The Budding Field").
 ##
-## Eighteen named cases. map06 is a planned-grant map like map05, so it
+## Nineteen named cases. map06 is a planned-grant map like map05, so it
 ## exercises the two-tier planned-grant mechanism:
 ##   - `run`, `jump` and `body_part_strike` are PLANNED grants, accepted only
 ##     because the scene acknowledges them, the JSON says engine_status=planned
@@ -9,9 +9,7 @@ extends SceneTree
 ##     as implemented; they are reported as `placeholder_grants`.
 ##   - completion is reached with the implemented FALLBACK abilities (swim,
 ##     grip and the spike burst), never with the planned run/jump/strike.
-##   - the planned boss `the_gnawer` has NO built_from, so its documented
-##     Rot Bloom fallback resolves to a clearly LABELED BloomBoss placeholder
-##     (Proposed, design-only — never an approved enemy or art).
+##   - the proposed Gnawer replaces the old Bloom fallback; unlocks stay planned.
 ##   - the signature geometry is two platforms across the floor and a vertical
 ##     wall. The traversal case crosses both platforms, GRIPS the wall and
 ##     climbs through the top gap with the implemented fallback abilities, then
@@ -22,7 +20,7 @@ extends SceneTree
 ##     --script res://tests/map06_check.gd
 ## Exit code 0 = all cases pass, 1 = at least one failure.
 
-const EXPECTED_CASES := 18
+const EXPECTED_CASES := 19
 const MAP_RES := "res://resources/maps/map06.json"
 const STAGE_SCENE := "res://scenes/map06.tscn"
 const EXPECTED_ID := "map06"
@@ -344,32 +342,42 @@ func _case_planned_grants_are_placeholders() -> void:
 			json_status, json_fallback])
 
 
-func _case_boss_is_labeled_placeholder() -> void:
+func _case_gnawer_identity() -> void:
 	var boss: Node = _stage.get("boss") if _stage != null else null
-	var boss_id := str((_json.get("boss", {}) as Dictionary).get("id", ""))
-	var with_fallback := _failures({"boss_id": boss_id, "has_fallback": true})
-	var without_fallback := _failures({"boss_id": boss_id, "has_fallback": false})
-	var label_node: Node = boss.get_node_or_null("PlaceholderLabel") if boss != null else null
-	var label_text := str((label_node as Label).text) if label_node is Label else ""
-	var honest: bool = label_text.find("PLACEHOLDER") != -1 \
-		and label_text.find(boss_id) != -1 \
-		and label_text.find("not approved") != -1
-	var ok: bool = boss_id == "the_gnawer" and boss is BloomBoss \
-		and int(boss.get("health")) == BloomBoss.MAX_HEALTH \
-		and boss.name == "BossPlaceholder" \
-		and bool(boss.get_meta("placeholder", false)) \
-		and str(boss.get_meta("boss_id", "")) == boss_id \
-		and honest and with_fallback.is_empty() \
-		and _has(without_fallback, "unsupported")
-	_check("planned boss is a labeled BloomBoss placeholder", ok,
-		"boss_id=%s boss=%s name=%s placeholder=%s meta=%s health=%s label=%s with_fb=%s without_fb=%s" % [
-			boss_id,
-			boss.get_script().get_global_name() if boss != null and boss.get_script() != null else "<none>",
-			boss.name if boss != null else "<none>",
-			boss.get_meta("placeholder", false) if boss != null else "?",
-			boss.get_meta("boss_id", "") if boss != null else "?",
-			boss.get("health") if boss != null else "?",
-			label_text, with_fallback, without_fallback])
+	var boss_data: Dictionary = _json.get("boss", {})
+	var ok: bool = boss is Gnawer and boss.name == "Gnawer" \
+		and boss.get("player") == _stage.player \
+		and str(boss.get_meta("boss_id", "")) == "the_gnawer" \
+		and boss.get_node_or_null("PlaceholderLabel") == null \
+		and boss_data.get("engine_status") == "implemented" \
+		and boss_data.get("fallback_until_implemented") == null \
+		and _json.get("stage_status") == "partial"
+	_check("real Map06 spawns bound Gnawer and keeps planned unlocks", ok,
+		"boss=%s status=%s" % [boss, boss_data.get("engine_status")])
+
+
+
+func _case_gnawer_shelter() -> void:
+	var stage := _make_stage()
+	var gnawer := stage.boss as Gnawer
+	var p := stage.player
+	gnawer.set_physics_process(false)
+	p.set_physics_process(false)
+	p.global_position = Vector2(1635, 180)
+	gnawer._physics_process(0.4)
+	var dormant := gnawer.phase == "idle" and gnawer.bite_at == gnawer.global_position
+	p.evolved = true
+	p.health = 1
+	gnawer._physics_process(0.4)
+	gnawer._physics_process(0.8)
+	gnawer._physics_process(0.01)
+	var rescued := p.health == p.MAX_HEALTH and p.evolved and p.global_position == CHECKPOINT \
+		and gnawer.phase == "idle" and gnawer.bite_at == gnawer.global_position
+	gnawer._physics_process(3.0)
+	_check("real bite retries to shelter without stale telegraph or unevolved attack", dormant \
+		and rescued and gnawer.phase == "idle" and not stage.boss_defeated)
+	stage.queue_free()
+	await _frames(2)
 
 
 func _case_burst_window() -> void:
@@ -737,7 +745,8 @@ func _init() -> void:
 	await _case_motes_and_zone()
 	await _case_gate_closed_then_open()
 	await _case_planned_grants_are_placeholders()
-	await _case_boss_is_labeled_placeholder()
+	await _case_gnawer_identity()
+	await _case_gnawer_shelter()
 	await _case_burst_window()
 	await _case_completion_marker()
 	await _case_retry_preserves_progress()
