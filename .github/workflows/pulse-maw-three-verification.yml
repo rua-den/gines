@@ -1,0 +1,48 @@
+name: Gines three-beat prototype evidence
+
+on:
+  push:
+    branches: [dot/pulse-maw-three-beat]
+    paths:
+      - 'game/**'
+      - 'docs/maps/**'
+      - 'docs/pulse-maw-evidence/**'
+      - 'tools/install_pulse_maw_pack.py'
+      - 'tools/verify_pulse_maw_three.sh'
+      - '.github/workflows/pulse-maw-three-verification.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/dot/pulse-maw-three-beat'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Prepare pinned Godot 4.7.2 and Xvfb
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! command -v xvfb-run >/dev/null || ! command -v xauth >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y xvfb xauth
+          fi
+          zip="$RUNNER_TEMP/godot.zip"
+          curl --fail --silent --show-error --location --retry 3 https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip -o "$zip"
+          printf '%s  %s\n' cadd3204e728a35d3f13adb7fd0d7902636b79f6b95c40c265eb73b6c35329e4 "$zip" | sha256sum -c
+          unzip -q "$zip" -d "$RUNNER_TEMP"
+          echo "GODOT=$RUNNER_TEMP/Godot_v4.7.2-stable_linux.x86_64" >> "$GITHUB_ENV"
+      - name: Verify actual gameplay and render one-cycle baseline versus three-beat prototype
+        run: bash tools/verify_pulse_maw_three.sh full "$GODOT" "$RUNNER_TEMP/pulse-three-evidence"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: pulse-maw-three-beat-${{ github.sha }}
+          path: ${{ runner.temp }}/pulse-three-evidence/
+          if-no-files-found: error
+          retention-days: 14
