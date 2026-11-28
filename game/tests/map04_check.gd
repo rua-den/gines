@@ -5,9 +5,8 @@ extends SceneTree
 ## ways:
 ##   - all five obstacles are slabs (four static_slab + one inert hazard_zone),
 ##     so there is NO gate obstacle and the "gate" is the logical evolution flag;
-##   - the planned boss `the_pulse_maw` has NO built_from, so the documented
-##     Rot Bloom fallback resolves to a clearly LABELED BloomBoss placeholder
-##     (Proposed, design-only — never an approved enemy or art);
+##   - `the_pulse_maw` is a distinct executable three-beat boss built on the
+##     inherited health, vulnerability, burst and defeat contract;
 ##   - the signature geometry is two membrane walls and a bend around an inert
 ##     hazard band, so the traversal case climbs over the first wall, descends
 ##     into the corridor and crosses the second wall below it.
@@ -19,7 +18,7 @@ extends SceneTree
 ##     --script res://tests/map04_check.gd
 ## Exit code 0 = all cases pass, 1 = at least one failure.
 
-const EXPECTED_CASES := 16
+const EXPECTED_CASES := 17
 const MAP_RES := "res://resources/maps/map04.json"
 const STAGE_SCENE := "res://scenes/map04.tscn"
 const EXPECTED_ID := "map04"
@@ -285,32 +284,97 @@ func _case_gate_closed_then_open() -> void:
 			open_after, bad, good, early])
 
 
-func _case_boss_is_labeled_placeholder() -> void:
+func _case_map04_boss_identity_is_supported() -> void:
 	var boss: Node = _stage.get("boss") if _stage != null else null
 	var boss_id := str((_json.get("boss", {}) as Dictionary).get("id", ""))
 	var with_fallback := _failures({"boss_id": boss_id, "has_fallback": true})
-	var without_fallback := _failures({"boss_id": boss_id, "has_fallback": false})
-	var label_node: Node = boss.get_node_or_null("PlaceholderLabel") if boss != null else null
-	var label_text := str((label_node as Label).text) if label_node is Label else ""
-	var honest: bool = label_text.find("PLACEHOLDER") != -1 \
-		and label_text.find(boss_id) != -1 \
-		and label_text.find("not approved") != -1
-	var ok: bool = boss_id == "the_pulse_maw" and boss is BloomBoss \
+	var without_fallback := _failures({"boss_id": "the_unborn", "has_fallback": false})
+	var ok: bool = boss_id == "the_pulse_maw" and boss is PulseMawBoss \
 		and int(boss.get("health")) == BloomBoss.MAX_HEALTH \
-		and boss.name == "BossPlaceholder" \
-		and bool(boss.get_meta("placeholder", false)) \
+		and boss.name == "PulseMaw" \
 		and str(boss.get_meta("boss_id", "")) == boss_id \
-		and honest and with_fallback.is_empty() \
-		and _has(without_fallback, "unsupported")
-	_check("planned boss is a labeled BloomBoss placeholder", ok,
-		"boss_id=%s boss=%s name=%s placeholder=%s meta=%s health=%s label=%s with_fb=%s without_fb=%s" % [
+		and boss.is_in_group("predator") \
+		and with_fallback.is_empty() and _has(without_fallback, "unsupported")
+	_check("map04 uses the distinct executable Pulse Maw", ok,
+		"boss_id=%s boss=%s name=%s meta=%s hp=%s groups=%s fallback_rules=%s/%s" % [
 			boss_id,
 			boss.get_script().get_global_name() if boss != null and boss.get_script() != null else "<none>",
 			boss.name if boss != null else "<none>",
-			boss.get_meta("placeholder", false) if boss != null else "?",
 			boss.get_meta("boss_id", "") if boss != null else "?",
 			boss.get("health") if boss != null else "?",
-			label_text, with_fallback, without_fallback])
+			boss.get_groups() if boss != null else [], with_fallback, without_fallback])
+
+
+func _case_pulse_maw_sequence() -> void:
+	var boss := _stage.get("boss") as PulseMawBoss if _stage != null else null
+	var p: PlayerController = _stage.get("player") if _stage != null else null
+	var centers: Array[Vector2] = []
+	var avoided_impacts := 0
+	var sequence_ok := boss != null and p != null
+	var off_phase_j_fired := false
+	var gated_before_inhale := false
+	if sequence_ok:
+		p.set("evolved", true)
+		p.set("dead", false)
+		p.set("health", 99)
+		p.set("energy", float(p.get("MAX_ENERGY")))
+		p.global_position = boss.global_position + Vector2(-90.0, 0.0)
+		boss.reset()
+		boss.step_timeline(0.401)
+		centers.append(boss.warning_center)
+		var off_phase_before := boss.health
+		off_phase_j_fired = p.spike_burst()
+		gated_before_inhale = boss.health == off_phase_before and off_phase_j_fired
+		var dodge_positions: Array[Vector2] = [
+			boss.global_position + Vector2(0.0, 170.0),
+			boss.global_position + Vector2(0.0, -170.0),
+			boss.global_position + Vector2(170.0, 0.0),
+		]
+		var next_targets: Array[Vector2] = [
+			boss.global_position + Vector2(170.0, 0.0),
+			boss.global_position + Vector2(0.0, -170.0),
+		]
+		for i in 3:
+			p.global_position = dodge_positions[i]
+			boss.step_timeline(0.801)
+			if int(p.health) == 99:
+				avoided_impacts += 1
+			if i < 2:
+				p.global_position = next_targets[i]
+				boss.step_timeline(0.201)
+				centers.append(boss.warning_center)
+			else:
+				boss.step_timeline(0.201)
+	var unique_centers := centers.size() == 3 and centers[0] != centers[1] and centers[1] != centers[2] and centers[0] != centers[2]
+	var reached_inhale := boss != null and boss.phase == "exposed"
+	var before := int(boss.health) if boss != null else -1
+	if boss != null and p != null:
+		p.global_position = boss.global_position + Vector2(-90.0, 0.0)
+		p.set("energy", float(p.get("MAX_ENERGY")))
+		p.set("_burst_cooldown", 0.0)
+	var burst_fired := bool(p.spike_burst()) if p != null else false
+	var actual_burst_damaged := boss != null and int(boss.health) == before - 1
+	if _stage != null:
+		_stage.call("retry")
+	var reset: bool = boss != null and boss.phase == "ready" and boss.beat_index == 0 and boss.health == BloomBoss.MAX_HEALTH
+	# Lethal impacts take the ordinary player.died → shelter retry signal path.
+	var lethal_retry: bool = false
+	if boss != null and p != null:
+		p.set("health", 1)
+		p.set("dead", false)
+		p.set("_invuln", 0.0)
+		p.global_position = boss.global_position + Vector2(-90.0, 0.0)
+		boss.reset()
+		boss.step_timeline(0.401)
+		boss.step_timeline(0.801)
+		lethal_retry = boss.phase == "ready" and boss.beat_index == 0 \
+			and boss.warning_center == Vector2.ZERO and not bool(p.dead)
+	var ok: bool = avoided_impacts == 3 and unique_centers and reached_inhale \
+		and gated_before_inhale and burst_fired and actual_burst_damaged and reset and lethal_retry
+	_check("Pulse Maw locks three dodge zones then opens a gated inhale", ok,
+		"centers=%s distinct=%s avoided=%d inhale=%s gated=%s offphase_j=%s J=%s damaged=%s reset=%s lethal_retry=%s" % [
+			centers, unique_centers, avoided_impacts, reached_inhale,
+			gated_before_inhale, off_phase_j_fired, burst_fired, actual_burst_damaged, reset, lethal_retry])
 
 
 func _case_burst_window() -> void:
@@ -413,7 +477,7 @@ func _case_player_traverses_signature_geometry() -> void:
 		return
 	p.set("demo_active", true)
 	p.set("dead", false)
-	p.set("health", 99) # isolate geometry from the placeholder boss's attack
+	p.set("health", 99) # isolate geometry from the active three-beat boss's attack
 	(p as Node2D).global_position = CHECKPOINT
 	# pulse_membrane_a is x 640..700, y 420..980: rise through its top gap.
 	p.set("demo_dir", Vector2.UP)
@@ -628,7 +692,8 @@ func _init() -> void:
 	await _case_player_at_checkpoint()
 	await _case_motes_and_zone()
 	await _case_gate_closed_then_open()
-	await _case_boss_is_labeled_placeholder()
+	await _case_map04_boss_identity_is_supported()
+	await _case_pulse_maw_sequence()
 	await _case_burst_window()
 	await _case_completion_marker()
 	await _case_retry_preserves_progress()

@@ -68,14 +68,14 @@
     "id": "the_pulse_maw",
     "name": "The Pulse Maw",
     "kind": "hostile_organism",
-    "engine_status": "planned",
-    "loop": "Fires in three-beat clusters, then must inhale before the next cluster.",
-    "weak_window": "1.4 s inhale after a cluster; bursts spent outside it are wasted.",
+    "engine_status": "implemented",
+    "loop": "0.4 s ready, then three snapshotted 120 px zones; each shows a 0.8 s telegraph and 0.2 s impact, followed by a 1.4 s exposed-core inhale.",
+    "weak_window": "1.4 s inhale after beat three; J burst damage only during inhale.",
     "gate_requires": ["energy_pool"],
     "retry_rule": "shelter",
     "softlock_fallback": "The Maw cannot be damaged while feeding, so no amount of stored energy can force the fight; health and energy refill at the shelter.",
-    "fallback_until_implemented": "Use the Rot Bloom's telegraph/exposed loop until the clustered attack is built.",
-    "solution": "Spend one energy per beat, then retreat through the membrane bend while it inhales."
+    "fallback_until_implemented": null,
+    "solution": "Dodge each locked zone, then return within burst range and spend one energy during the inhale."
   },
   "deferred_world_fields": {
     "visual_identity": { "value": null, "status": "Open" },
@@ -103,6 +103,6 @@
     "entry_requires": "map03.boss_defeated",
     "exit_unlocks": "map05"
   },
-  "stage_status": "partial",
+  "stage_status": "implemented",
   "status": "Proposed"
 }

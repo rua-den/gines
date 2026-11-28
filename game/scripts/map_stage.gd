@@ -21,11 +21,9 @@ const PLAYER_SCENE := "res://scenes/player.tscn"
 ## Capability whitelists: declarations of what this build can execute, not
 ## per-map requirements. Adding an id here is an honest feature flag.
 const SUPPORTED_MAP_IDS := ["map01", "map03", "map02", "map04", "map05", "map06", "map07", "map08", "map09"]
-## map04's planned `the_pulse_maw` and map05's planned `the_vine_lash` are
-## deliberately NOT whitelisted: neither has a built_from, so their documented
-## Rot Bloom fallbacks resolve to the labeled BloomBoss placeholder (Proposed,
-## design-only) via _boss_kind()/_spawn_bloom().
-const SUPPORTED_BOSS_IDS := ["rot_bloom", "the_convergence"]
+## map04's Pulse Maw now has a distinct playable three-beat runtime boss;
+## other proposed encounters retain their documented, labeled fallbacks.
+const SUPPORTED_BOSS_IDS := ["rot_bloom", "the_pulse_maw", "the_convergence"]
 const SUPPORTED_BUILT_FROM := "Predator"
 const SUPPORTED_OBSTACLE_KINDS := ["static_slab", "gate", "hazard_zone"]
 ## Implemented upgrade grants (schema v1 whitelist). Adding an id here is an
@@ -175,6 +173,8 @@ var _demo_finished := false
 var _bursts := 0
 ## Test-only demo flag: hold energy at zero so bursts cannot fire. It makes the
 ## headless verdict failure-capable (a suppressed run must report FAIL).
+var _demo_maw_target := Vector2.ZERO
+var _demo_maw_lock := Vector2.INF
 var _demo_zero_energy := false
 
 
@@ -390,6 +390,8 @@ func _boss_kind(boss_data: Dictionary) -> String:
 	var boss_id := str(boss_data.get("id", ""))
 	if boss_id == "the_convergence":
 		return "final_boss"
+	if boss_id == "the_pulse_maw":
+		return "pulse_maw"
 	if SUPPORTED_BOSS_IDS.has(boss_id):
 		return "rot_bloom"
 	var fallback: Variant = boss_data.get("fallback_until_implemented", null)
@@ -812,6 +814,8 @@ func _build_boss(data: Dictionary) -> void:
 			_spawn_bloom(boss_id, false)
 		"final_boss":
 			_spawn_final_boss(boss_id)
+		"pulse_maw":
+			_spawn_pulse_maw(boss_id)
 		"built_from":
 			# An unimplemented boss uses its built_from entity as an explicitly
 			# Proposed placeholder, never as an approved enemy.
@@ -836,6 +840,17 @@ func _build_boss(data: Dictionary) -> void:
 			# BloomBoss loop as a clearly labeled, design-only placeholder;
 			# the gate already rejected ids with no documented fallback.
 			_spawn_bloom(boss_id, true)
+
+
+func _spawn_pulse_maw(boss_id: String) -> void:
+	var maw := PulseMawBoss.new()
+	maw.position = boss_pos
+	maw.name = "PulseMaw"
+	maw.set_meta("boss_id", boss_id)
+	maw.set_player(player)
+	add_child(maw)
+	maw.defeated.connect(_on_boss_defeated)
+	boss = maw
 
 
 func _spawn_bloom(boss_id: String, placeholder: bool) -> void:
@@ -938,6 +953,10 @@ func _update_hud() -> void:
 		return
 	if not gate_open():
 		hud_status.text = "Feed three motes, then evolve at the alcove (gate closed)"
+	elif not boss_defeated and boss is PulseMawBoss:
+		hud_status.text = "Pulse Maw %d/%d  •  %s  •  Energy %.1f/%.0f" % [
+			int(boss.get("health")), int(boss.call("max_health")), str(boss.call("phase_name")),
+			player.energy, player.MAX_ENERGY]
 	elif not boss_defeated and boss is BloomBoss:
 		hud_status.text = "Bloom %d/%d  •  %s" % [
 			int(boss.get("health")), int(boss.call("max_health")), str(boss.call("phase_name"))]
@@ -948,8 +967,11 @@ func _update_hud() -> void:
 		else:
 			hud_status.text = boss_fallback_label
 	elif boss_defeated:
-		hud_status.text = "The Rot Bloom has withered — the alcove is complete" \
-			if boss is BloomBoss else "The fallback foe has fallen — the alcove is complete"
+		if boss is PulseMawBoss:
+			hud_status.text = "The Pulse Maw is quiet — the passage is clear"
+		else:
+			hud_status.text = "The Rot Bloom has withered — the alcove is complete" \
+				if boss is BloomBoss else "The fallback foe has fallen — the alcove is complete"
 	else:
 		hud_status.text = "Gate open"
 
@@ -1145,6 +1167,13 @@ func _demo_gate() -> void:
 	player.demo_attack_pressed = false
 	if not gate_open():
 		return
+	if boss is PulseMawBoss:
+		var bend := Vector2(1020, 640)
+		if player.global_position.distance_to(bend) < 20.0:
+			_advance_demo(3)
+		else:
+			_demo_maw_steer(bend, 8.0)
+		return
 	if player.global_position.x > gate_end_x + 90.0:
 		_advance_demo(3)
 		return
@@ -1166,8 +1195,11 @@ func _demo_combat() -> void:
 		return
 	var to_boss := (boss as Node2D).global_position - player.global_position
 	var d := to_boss.length()
-	# The implemented BloomBoss keeps its weak-window gate; the built_from
-	# Predator fallback has no window and may burst whenever able to pay.
+	if boss is PulseMawBoss:
+		_demo_maw_combat(boss)
+		return
+	# BloomBoss keeps its weak-window gate; the built_from Predator fallback
+	# has no window and may burst whenever able to pay.
 	var window_open := false
 	if boss is BloomBoss:
 		window_open = (boss as BloomBoss).phase == "exposed"
@@ -1181,6 +1213,46 @@ func _demo_combat() -> void:
 		player.demo_dir = -to_boss.normalized()
 	else:
 		player.demo_dir = Vector2.ZERO
+
+
+func _demo_maw_steer(target: Vector2, slack: float = 12.0) -> void:
+	var seek := target - player.global_position - player.velocity * 0.14
+	var x := signf(seek.x) if absf(seek.x) > slack else 0.0
+	var y := signf(seek.y) if absf(seek.y) > slack else 0.0
+	player.demo_dir = Vector2(x, y)
+
+
+func _demo_maw_combat(maw: PulseMawBoss) -> void:
+	var p := player.global_position
+	var home := maw.global_position
+	player.demo_attack_pressed = maw.is_vulnerable() and player.can_attack() \
+		and p.distance_to(home) < PlayerController.BURST_RANGE - 5.0
+	if maw.phase != "telegraph":
+		_demo_maw_lock = Vector2.INF
+		if p.x < 1440.0:
+			_demo_maw_steer(Vector2(1514.0, 640.0), 4.0)
+		else:
+			_demo_maw_steer(home + Vector2(0, 78))
+		return
+	var center := maw.warning_center
+	if center != _demo_maw_lock:
+		_demo_maw_lock = center
+		if center.x < 1440.0 or p.x < 1440.0:
+			_demo_maw_target = Vector2(maxf(1512.0, center.x + 168.0), 640.0)
+		else:
+			var arena := Rect2(1440.0, 345.0, 380.0, 545.0)
+			var best := -INF
+			for i in 8:
+				var direction := Vector2.RIGHT.rotated(float(i) * TAU / 8.0)
+				var place := (center + direction * 178.0).clamp(arena.position, arena.end)
+				if place.distance_to(center) <= PulseMawBoss.HIT_RADIUS + 31.0:
+					continue
+				var score := -place.distance_to(home) * 0.12 - place.distance_to(p) * 0.08 \
+					+ player.velocity.dot((place - p).normalized()) * 0.30
+				if score > best:
+					best = score
+					_demo_maw_target = place
+	_demo_maw_steer(_demo_maw_target, 6.0)
 
 
 func _demo_facts() -> Dictionary:
