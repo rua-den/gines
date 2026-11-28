@@ -41,6 +41,8 @@ var _overlay_elapsed: float = 0.0
 var _cleared_count: int = 0
 var _campaign_demo: bool = false
 var _demo_finished: bool = false
+var _ending_matte: ColorRect
+var _ending_prompt: Label
 
 
 func _ready() -> void:
@@ -71,26 +73,47 @@ func _build_overlay() -> void:
 	layer.name = "OverlayLayer"
 	layer.layer = 20
 	root.add_child(layer)
-	var panel := Panel.new()
-	panel.set_anchors_preset(Control.PRESET_CENTER)
+	_ending_matte = ColorRect.new()
+	_ending_matte.name = "EndingMatte"
+	_ending_matte.color = Color(0.025, 0.075, 0.09)
+	_ending_matte.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer.add_child(_ending_matte)
+	_ending_matte.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_ending_matte.hide()
+	var center := CenterContainer.new()
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer.add_child(center)
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var panel := PanelContainer.new()
 	panel.custom_minimum_size = Vector2(640, 120)
-	panel.position = Vector2(160, 210)
-	panel.size = Vector2(640, 120)
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var style := StyleBoxFlat.new()
 	style.bg_color = OVERLAY_BG
 	style.border_color = OVERLAY_EDGE
 	style.set_border_width_all(2)
 	style.set_corner_radius_all(12)
 	panel.add_theme_stylebox_override("panel", GenesisArt.panel_style(style))
-	layer.add_child(panel)
+	center.add_child(panel)
+	var lines := VBoxContainer.new()
+	lines.alignment = BoxContainer.ALIGNMENT_CENTER
+	lines.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	lines.add_theme_constant_override("separation", 8)
+	panel.add_child(lines)
 	var label := Label.new()
 	label.name = "OverlayLabel"
 	label.text = ""
 	label.add_theme_font_size_override("font_size", 28)
 	label.add_theme_color_override("font_color", OVERLAY_TEXT)
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	label.set_anchors_preset(Control.PRESET_FULL_RECT)
-	panel.add_child(label)
+	lines.add_child(label)
+	_ending_prompt = Label.new()
+	_ending_prompt.name = "EndingPrompt"
+	_ending_prompt.text = "E / Space — return to title"
+	_ending_prompt.add_theme_font_size_override("font_size", 17)
+	_ending_prompt.add_theme_color_override("font_color", OVERLAY_EDGE)
+	_ending_prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lines.add_child(_ending_prompt)
+	_ending_prompt.hide()
 	overlay = layer
 	overlay_label = label
 	layer.visible = false
@@ -99,6 +122,10 @@ func _build_overlay() -> void:
 func _show_overlay(text: String) -> void:
 	if overlay_label != null:
 		overlay_label.text = text
+	if _ending_matte != null:
+		_ending_matte.visible = finished
+	if _ending_prompt != null:
+		_ending_prompt.visible = finished
 	if overlay != null:
 		overlay.visible = true
 

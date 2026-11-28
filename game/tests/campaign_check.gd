@@ -11,7 +11,7 @@ extends SceneTree
 ##     --script res://tests/campaign_check.gd
 ## Exit code 0 = all cases pass, 1 = at least one failure.
 
-const EXPECTED_CASES := 12
+const EXPECTED_CASES := 13
 const CAMPAIGN_SCENE := "res://scenes/campaign.tscn"
 const MENU_SCENE := "res://scenes/main_menu.tscn"
 
@@ -251,7 +251,11 @@ func _case_stage_complete_overlay() -> void:
 	_force_clear(c2)
 	_pump(c2, 1)
 	var text := str(c2.get("overlay_label").get("text")) if c2.get("overlay_label") != null else ""
-	var ok: bool = text.contains("STAGE 1 COMPLETE")
+	var hint := c2.find_child("EndingPrompt", true, false) as Label
+	var matte := c2.find_child("EndingMatte", true, false) as ColorRect
+	var ok: bool = text.contains("STAGE 1 COMPLETE") \
+		and (hint == null or not hint.is_visible_in_tree()) \
+		and (matte == null or not matte.is_visible_in_tree())
 	_check("STAGE N COMPLETE overlay is shown", ok, "overlay='%s'" % text)
 	c2.free()
 
@@ -311,19 +315,66 @@ func _case_ending_only_after_map09() -> void:
 	c3.free()
 
 
+func _case_ending_layout() -> void:
+	if not _guard("ending is centered and readable after resize"):
+		return
+	var label := _campaign.get("overlay_label") as Label
+	var panel := label.get_parent() as Control
+	while panel != null and not (panel is Panel or panel is PanelContainer):
+		panel = panel.get_parent() as Control
+	var hint := _campaign.find_child("EndingPrompt", true, false) as Label
+	var matte := _campaign.find_child("EndingMatte", true, false) as ColorRect
+	var previous := get_root().size
+	var passed_sizes := true
+	var measured: Array[String] = []
+	for size in [Vector2i(960, 540), Vector2i(1280, 800)]:
+		get_root().size = size
+		await _frames(4) # let containers and viewport complete their layout
+		var viewport := get_root().get_visible_rect()
+		var rect := panel.get_global_rect() if panel != null else Rect2()
+		var label_rect := label.get_global_rect()
+		var title_ok := label.is_visible_in_tree() and rect.encloses(label_rect) \
+			and label_rect.size.x >= label.get_minimum_size().x
+		var hint_ok := hint != null and hint.is_visible_in_tree() \
+			and hint.position.y > label.position.y \
+			and hint.text == "E / Space — return to title" \
+			and rect.encloses(hint.get_global_rect()) \
+			and hint.get_global_rect().size.x >= hint.get_minimum_size().x
+		var centered := rect.get_center().distance_to(viewport.get_center()) <= 1.0
+		var matte_ok := matte != null and matte.is_visible_in_tree() and matte.get_global_rect() == viewport
+		passed_sizes = passed_sizes and viewport.encloses(rect) and centered and title_ok and hint_ok and matte_ok
+		measured.append("%s viewport=%s panel=%s center=%s title=%s prompt=%s matte=%s" % [
+			size, viewport, rect, centered, title_ok, hint_ok, matte_ok])
+	get_root().size = previous
+	_check("ending is centered and readable after resize", passed_sizes, str(measured))
+
+
+func _tap_end_key(code: Key) -> void:
+	var key := InputEventKey.new()
+	key.physical_keycode = code
+	key.pressed = true
+	get_root().push_input(key)
+	var release := key.duplicate() as InputEventKey
+	release.pressed = false
+	get_root().push_input(release)
+
+
 func _case_interact_returns_to_menu() -> void:
 	if not _guard("interact at the ending requests Main Menu"):
 		return
 	# _campaign is already finished by the all-nine case.
-	campaign_interact()
-	var request := str(_campaign.get("last_scene_request"))
-	var ok: bool = bool(_campaign.get("finished")) and request == MENU_SCENE
-	_check("interact at the ending requests Main Menu", ok,
-		"finished=%s request=%s" % [bool(_campaign.get("finished")), request])
-
-
-func campaign_interact() -> void:
-	_campaign.call("on_interact")
+	_tap_end_key(KEY_J)
+	var unrelated_ignored := str(_campaign.get("last_scene_request")).is_empty()
+	_tap_end_key(KEY_E)
+	var e_request := str(_campaign.get("last_scene_request"))
+	_campaign.set("last_scene_request", "")
+	_tap_end_key(KEY_SPACE)
+	var space_request := str(_campaign.get("last_scene_request"))
+	var ok: bool = bool(_campaign.get("finished")) and unrelated_ignored \
+		and e_request == MENU_SCENE and space_request == MENU_SCENE
+	_check("E and Space at ending return to title; J is ignored", ok,
+		"finished=%s unrelated_ignored=%s E=%s Space=%s" % [
+			bool(_campaign.get("finished")), unrelated_ignored, e_request, space_request])
 
 
 func _case_negative_fixtures() -> void:
@@ -382,6 +433,7 @@ func _init() -> void:
 	await _case_pause_freezes_campaign_timer()
 	await _case_all_nine_advance()
 	await _case_ending_only_after_map09()
+	await _case_ending_layout()
 	await _case_interact_returns_to_menu()
 	await _case_negative_fixtures()
 	await _case_pure_verdict_on_real_state()
