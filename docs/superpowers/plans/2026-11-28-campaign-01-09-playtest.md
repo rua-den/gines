@@ -1,6 +1,6 @@
 # Gines Campaign 01–09: continuity and first-run playtest
 
-Status: WORKING. Scope approved for normal continuous play and a separate end-user playthrough. Base: asset refresh PR #7 exact `99d307004f0746428547003487cb7837dbb04fab`. Keep the Pulse Maw prototypes and both main branches unchanged.
+Status: PASS for continuous progression and the verified ending layout. Scope approved for normal continuous play and a separate end-user playthrough. Base: asset refresh PR #7 exact `99d307004f0746428547003487cb7837dbb04fab`. Keep the Pulse Maw prototypes and both main branches unchanged.
 
 ## Baseline and product question
 
@@ -15,7 +15,16 @@ Default executable opens the stock title menu. Inspect what a player sees when s
 
 | Gate | Status |
 |---|---|
-| Baseline audit and pre-code plan review | READY |
-| Demonstrated engineering continuity through normal UI | IN PROGRESS |
-| Focused changes and regression review, if needed | NOT RUN |
-| Independent fresh end-user play from the title | NOT RUN |
+| Baseline audit and pre-code plan review | PASS |
+| Engineering continuity through normal input | PASS |
+| Evolution, menu and campaign objective fixes and source review | PASS |
+| Independent fresh end-user play from the title | PASS (V2 gameplay) |
+| Ending visibility and return-to-title retest | PASS (V3 layout only) |
+
+## Verified results and limits
+
+- **Baseline:** the default title previously highlighted a reset/Map Select route rather than the continuous Campaign. Under the real visible Campaign, collecting three motes and pressing E in the first alcove left evolution and its gate locked despite the hint. A normal, distinct E/Space press now uses the existing evolution rules; held absorption, costs, and outside/dead/pause guards remain. Independent old-code mutation reproduced the failure.
+- **V2 `178faf7b5e3727d5cd6797e22e4566e0adaaf48e`:** Campaign (Maps 01–09) is highlighted from the title. The reset confirmation explicitly names what happens and other menu actions retain their routes. The first two campaign maps show actual Predator HP, J guidance, and a shelter notice only on death; no changes to damage, difficulty, progression or saves. All 25 Godot checks passed and a separate ordinary-key engineering probe finished all nine on a fresh and an unchanged preexisting save.
+- **Fresh graphical EndUser V2:** a separate AI with no source/test access played through the visible menu and genuine boss wins 01→09 in order in one Godot process. Three normal shelter returns on Map 01, one on Map 02, no observed deaths 03–09, no debug, skips, assisted route, or process restart. Map 09's ending appears and E returns to title. The panel was genuinely clipped at 960×540; this issue was not marked pass at V2.
+- **V3 `ae69cf605872dd46376a502a229ffb105bc7800a`:** ending-only centering and visible `E / Space — return to title`, without changing any campaign stage, transition timing, gameplay, saves or return bindings. Full 25 checks and two ordinary-key all-nine engineering runs passed again; independent source/engine tests and separate native rendered layout check verified the whole screen and actual E/Space return at 960×540 and 1280×800; J does not return. Native check deliberately isolated the actual ending scene rather than claiming a second V3 blind 9-map run.
+- **Still open:** the fresh Advisor saw shared Bloom boss loops and explicitly provisional fallback bosses/skills in later maps. This verifies uninterrupted progression and the repaired first-run/ending UI, not nine unique finished encounters, human play balance, campaign save/resume, Windows, or a merge to `main`.
