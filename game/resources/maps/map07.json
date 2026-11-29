@@ -69,14 +69,13 @@
     "id": "the_sentinel",
     "name": "The Sentinel",
     "kind": "hostile_organism",
-    "engine_status": "planned",
+    "engine_status": "implemented",
     "loop": "Tracks the player's position and fires when the tracking beam locks on.",
     "weak_window": "1.5 s while its sensor iris recalibrates after firing.",
     "gate_requires": ["spike_ring"],
     "retry_rule": "shelter",
-    "softlock_fallback": "Two independent solutions exist: hide with the veil or break line of sight by gliding; the spike burst always damages the iris.",
-    "fallback_until_implemented": "Use the Rot Bloom telegraph loop until the tracking beam is built.",
-    "solution": "Hide or glide out of the beam, then burst the recalibrating iris."
+    "softlock_fallback": "Ordinary swimming can leave the locked line or get behind the existing solid cover; the spike burst damages the iris.",
+    "solution": "Move off the locked line or get behind solid cover, then burst the recalibrating iris."
   },
   "deferred_world_fields": {
     "visual_identity": { "value": null, "status": "Open" },

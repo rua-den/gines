@@ -302,10 +302,12 @@ approval is implied.
 `res://scenes/map07.tscn` ("The Neural Bloom") is runnable: its `double_jump`,
 `glide` and `chemical_veil` grants are planned-only and load just as explicitly
 acknowledged **planned-grant placeholders** (fallback: swim/grip/burst) — not
-implemented abilities; its planned boss `the_sentinel` has no `built_from` and
-uses the labeled BloomBoss **Proposed placeholder**, the sensor tripwire band is
-an inert slab because tracking damage is still Open, and no milestone PASS or
-art approval is implied.
+implemented abilities. Its `the_sentinel` boss now resolves to the distinct
+`SentinelBoss` experiment: the warning locks a finite line, real layer-2 cover
+clips both the visible beam and its damage, and the exposed iris accepts the
+ordinary burst. The separate sensor tripwire band remains an inert slab; no veil,
+glide, or double-jump skill is implemented. This is an engineering experiment,
+not approved art, owner feel, or a milestone PASS.
 
 `res://scenes/map08.tscn` ("The Passage") is the runnable **finale placeholder**:
 its `integrated_form` and `combo_mastery` grants are planned-only and load just

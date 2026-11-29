@@ -23,7 +23,7 @@ extends SceneTree
 ##     --script res://tests/map07_check.gd
 ## Exit code 0 = all cases pass, 1 = at least one failure.
 
-const EXPECTED_CASES := 18
+const EXPECTED_CASES := 21
 const MAP_RES := "res://resources/maps/map07.json"
 const STAGE_SCENE := "res://scenes/map07.tscn"
 const EXPECTED_ID := "map07"
@@ -342,32 +342,155 @@ func _case_planned_grants_are_placeholders() -> void:
 			json_status, json_fallback])
 
 
-func _case_boss_is_labeled_placeholder() -> void:
+func _case_boss_is_real_sentinel() -> void:
 	var boss: Node = _stage.get("boss") if _stage != null else null
 	var boss_id := str((_json.get("boss", {}) as Dictionary).get("id", ""))
 	var with_fallback := _failures({"boss_id": boss_id, "has_fallback": true})
 	var without_fallback := _failures({"boss_id": boss_id, "has_fallback": false})
-	var label_node: Node = boss.get_node_or_null("PlaceholderLabel") if boss != null else null
-	var label_text := str((label_node as Label).text) if label_node is Label else ""
-	var honest: bool = label_text.find("PLACEHOLDER") != -1 \
-		and label_text.find(boss_id) != -1 \
-		and label_text.find("not approved") != -1
-	var ok: bool = boss_id == "the_sentinel" and boss is BloomBoss \
-		and int(boss.get("health")) == BloomBoss.MAX_HEALTH \
-		and boss.name == "BossPlaceholder" \
-		and bool(boss.get_meta("placeholder", false)) \
+	var global_name: String = boss.get_script().get_global_name() \
+		if boss != null and boss.get_script() != null else "<none>"
+	var boss_data: Dictionary = _json.get("boss", {})
+	var boss_status := str(boss_data.get("engine_status", ""))
+	var boss_fallback := str(boss_data.get("fallback_until_implemented", ""))
+	var ok: bool = boss_id == "the_sentinel" and boss_status == "implemented" \
+		and boss_fallback.is_empty() and global_name == "SentinelBoss" \
+		and int(boss.get("health")) == 6 \
+		and boss.name == "Sentinel" \
+		and not boss.has_meta("placeholder") \
 		and str(boss.get_meta("boss_id", "")) == boss_id \
-		and honest and with_fallback.is_empty() \
-		and _has(without_fallback, "unsupported")
-	_check("planned boss is a labeled BloomBoss placeholder", ok,
-		"boss_id=%s boss=%s name=%s placeholder=%s meta=%s health=%s label=%s with_fb=%s without_fb=%s" % [
-			boss_id,
-			boss.get_script().get_global_name() if boss != null and boss.get_script() != null else "<none>",
-			boss.name if boss != null else "<none>",
+		and with_fallback.is_empty() and without_fallback.is_empty()
+	_check("Map07 spawns real Sentinel, not Bloom fallback", ok,
+		"boss_id=%s boss=%s name=%s placeholder=%s meta=%s health=%s rules=%s/%s" % [
+			boss_id, global_name, boss.name if boss != null else "<none>",
 			boss.get_meta("placeholder", false) if boss != null else "?",
 			boss.get_meta("boss_id", "") if boss != null else "?",
-			boss.get("health") if boss != null else "?",
-			label_text, with_fallback, without_fallback])
+			boss.get("health") if boss != null else "?", with_fallback, without_fallback])
+
+
+func _case_sentinel_locked_beam_clips_to_cover() -> void:
+	var boss: Node = _stage.get("boss") if _stage != null else null
+	var p: PlayerController = _stage.get("player") as PlayerController if _stage != null else null
+	if boss == null or p == null or not boss.has_method("lock_target"):
+		_check("Sentinel locks a finite beam and clips at actual cover", false, "missing Sentinel lock API")
+		return
+	var blocked_target := Vector2(1600.0, 720.0)
+	var start := (boss as Node2D).global_position
+	boss.call("lock_target", blocked_target)
+	var blocked_end: Vector2 = boss.get("beam_end")
+	var blocked_flag: bool = bool(boss.get("beam_clipped"))
+	var clipped_by := str(boss.get("clipped_by"))
+	var locked_before: Vector2 = boss.get("locked_target")
+	# Moving after the lock must not rotate the warning beam.
+	p.global_position = Vector2(900.0, 180.0)
+	boss.call("_physics_process", 0.1)
+	var still_locked: bool = boss.get("locked_target") == locked_before \
+		and boss.get("beam_end") == blocked_end and boss.get("phase") == "telegraph"
+	var behind_occluded: bool = not bool(boss.call("beam_hits_point", blocked_target, 55.0))
+	var blocked_ok: bool = blocked_flag and clipped_by == "Slab4" \
+		and blocked_end.distance_to(start) < blocked_target.distance_to(start) \
+		and behind_occluded and still_locked
+	var clear_target := Vector2(1890.0, 450.0)
+	boss.call("lock_target", clear_target)
+	var clear_end: Vector2 = boss.get("beam_end")
+	var clear_ok: bool = not bool(boss.get("beam_clipped")) \
+		and clear_end.distance_to(clear_target) < 1.0 \
+		and bool(boss.call("beam_hits_point", clear_target, 55.0))
+	# Roundoff at shallow angles must still hit the locked endpoint, while even a
+	# small point beyond the finite ray cannot receive end-cap damage.
+	var shallow_target := Vector2(1829.973, 182.2001)
+	boss.call("lock_target", shallow_target)
+	var shallow_end: Vector2 = boss.get("beam_end")
+	var shallow_direction := (shallow_end - start).normalized()
+	var endpoint_ok: bool = bool(boss.call("beam_hits_point", shallow_end, 55.0))
+	var past_end_safe: bool = not bool(boss.call("beam_hits_point",
+		shallow_end + shallow_direction * 0.2, 55.0))
+	var angle_endpoint_failures := 0
+	var angle_endcap_false_hits := 0
+	for i in 257:
+		var angle_target: Vector2 = start + Vector2(90.0, 0.0).rotated(TAU * float(i) / 257.0)
+		boss.call("lock_target", angle_target)
+		var angle_end: Vector2 = boss.get("beam_end")
+		var angle_direction := (angle_end - start).normalized()
+		if bool(boss.get("beam_clipped")) or not bool(boss.call("beam_hits_point", angle_end, 55.0)):
+			angle_endpoint_failures += 1
+		if bool(boss.call("beam_hits_point", angle_end + angle_direction * 0.2, 55.0)):
+			angle_endcap_false_hits += 1
+	_check("Sentinel locks a finite beam and clips at actual cover",
+		blocked_ok and clear_ok and endpoint_ok and past_end_safe \
+			and angle_endpoint_failures == 0 and angle_endcap_false_hits == 0,
+		"locked=%s fixed=%s clipped=%s by=%s end=%s target=%s behind_safe=%s clear=%s endpoint=%s past_safe=%s angles=%d/%d" % [
+			locked_before, still_locked, blocked_flag, clipped_by, blocked_end,
+			blocked_target, behind_occluded, clear_ok, endpoint_ok, past_end_safe,
+			angle_endpoint_failures, angle_endcap_false_hits])
+
+
+func _case_sentinel_hits_once_then_opens() -> void:
+	var boss: Node = _stage.get("boss") if _stage != null else null
+	var p: PlayerController = _stage.get("player") as PlayerController if _stage != null else null
+	if boss == null or p == null or not boss.has_method("lock_target"):
+		_check("Sentinel beam damages once then exposes iris", false, "missing Sentinel")
+		return
+	p.evolved = true
+	p.dead = false
+	p.health = PlayerController.MAX_HEALTH
+	p.global_position = Vector2(1890.0, 450.0)
+	boss.call("reset")
+	boss.call("lock_target", p.global_position)
+	boss.set("phase", "attack")
+	var before: int = p.health
+	boss.call("_physics_process", 1.0 / 120.0)
+	var one_hit := p.health == before - 1
+	var after_one: int = p.health
+	boss.call("_physics_process", 1.0 / 120.0)
+	var no_repeat := p.health == after_one
+	var damage_outside: bool = not bool(boss.call("take_damage", 1))
+	boss.set("phase", "exposed")
+	var exposed: bool = bool(boss.call("is_vulnerable"))
+	p.global_position = Vector2(1790.0, 180.0)
+	p.energy = PlayerController.MAX_ENERGY
+	var j_ready_hint: bool = str(boss.call("phase_name")).find("J now") != -1
+	p.energy = 0.0
+	var j_charge_hint: bool = str(boss.call("phase_name")).find("wait for charge") != -1
+	p.energy = PlayerController.MAX_ENERGY
+	var damage_inside: bool = bool(boss.call("take_damage", 1))
+	# Exercise real lethal damage without stealing the next completion-marker
+	# fixture: disconnect stage reporting only during this boss-visual assertion.
+	boss.set("health", 1)
+	var stage_callback := Callable(_stage, "_on_boss_defeated")
+	if boss.is_connected("defeated", stage_callback):
+		boss.disconnect("defeated", stage_callback)
+	var lethal: bool = bool(boss.call("take_damage", 1))
+	var dead_iris: bool = bool(boss.get("is_defeated")) \
+		and not bool(boss.get("beam_active")) \
+		and str(boss.call("phase_name")) == "quiet" \
+		and boss.call("_iris_color") == Color("30313a")
+	boss.call("reset")
+	boss.connect("defeated", stage_callback)
+	_check("Sentinel beam damages once then exposes iris", one_hit and no_repeat \
+		and damage_outside and exposed and j_ready_hint and j_charge_hint \
+		and damage_inside and lethal and dead_iris,
+		"one=%s repeat=%s outside_rejected=%s exposed=%s j_ready=%s j_charge=%s inside_hit=%s lethal=%s dead_iris=%s hp=%d" % [
+			one_hit, no_repeat, damage_outside, exposed, j_ready_hint, j_charge_hint,
+			damage_inside, lethal, dead_iris,
+			boss.get("health")])
+
+
+func _case_sentinel_shelter_reset_clears_beam() -> void:
+	var boss: Node = _stage.get("boss") if _stage != null else null
+	if boss == null or not boss.has_method("lock_target"):
+		_check("Sentinel shelter reset clears lock and restores health", false, "missing Sentinel")
+		return
+	boss.call("lock_target", Vector2(1890, 450))
+	boss.set("health", 2)
+	boss.call("reset")
+	var ok: bool = boss.get("health") == 6 and boss.get("phase") == "idle" \
+		and not bool(boss.get("beam_active")) \
+		and boss.get("locked_target") == Vector2.ZERO \
+		and boss.get("beam_end") == Vector2.ZERO
+	_check("Sentinel shelter reset clears lock and restores health", ok,
+		"health=%s phase=%s active=%s target=%s end=%s" % [
+			boss.get("health"), boss.get("phase"), boss.get("beam_active"),
+			boss.get("locked_target"), boss.get("beam_end")])
 
 
 func _case_burst_window() -> void:
@@ -731,7 +854,10 @@ func _init() -> void:
 	await _case_motes_and_zone()
 	await _case_gate_closed_then_open()
 	await _case_planned_grants_are_placeholders()
-	await _case_boss_is_labeled_placeholder()
+	await _case_boss_is_real_sentinel()
+	await _case_sentinel_locked_beam_clips_to_cover()
+	await _case_sentinel_hits_once_then_opens()
+	await _case_sentinel_shelter_reset_clears_beam()
 	await _case_burst_window()
 	await _case_completion_marker()
 	await _case_retry_preserves_progress()

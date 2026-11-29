@@ -9,8 +9,8 @@ extends Node2D
 ## scene); capability whitelists stay in code as honest declarations of what
 ## this build can execute. Unsupported ids (unknown map, a key outside the
 ## SCHEMA.md allow-list, an unimplemented boss with no documented fallback)
-## produce NAMED failures and are never silently skipped. No existing game
-## script, scene, save field or input action is changed.
+## produce NAMED failures and are never silently skipped. Boss routing is
+## extended here; player script, scene, save field and input actions stay intact.
 ##
 ## `--map-demo=<id>` drives the full loop headlessly and prints
 ## `<MAPID> RESULT: PASS` / `FAIL`, exiting 0 / 1. The legacy `--map03-demo`
@@ -23,7 +23,7 @@ const PLAYER_SCENE := "res://scenes/player.tscn"
 const SUPPORTED_MAP_IDS := ["map01", "map03", "map02", "map04", "map05", "map06", "map07", "map08", "map09"]
 ## map04's Pulse Maw now has a distinct playable three-beat runtime boss;
 ## other proposed encounters retain their documented, labeled fallbacks.
-const SUPPORTED_BOSS_IDS := ["rot_bloom", "the_pulse_maw", "the_convergence", "the_vine_lash", "the_gnawer"]
+const SUPPORTED_BOSS_IDS := ["rot_bloom", "the_pulse_maw", "the_convergence", "the_vine_lash", "the_gnawer", "the_sentinel"]
 const SUPPORTED_BUILT_FROM := "Predator"
 const SUPPORTED_OBSTACLE_KINDS := ["static_slab", "gate", "hazard_zone"]
 ## Implemented upgrade grants (schema v1 whitelist). Adding an id here is an
@@ -396,6 +396,8 @@ func _boss_kind(boss_data: Dictionary) -> String:
 		return "vine_lash"
 	if boss_id == "the_pulse_maw":
 		return "pulse_maw"
+	if boss_id == "the_sentinel":
+		return "sentinel"
 	if SUPPORTED_BOSS_IDS.has(boss_id):
 		return "rot_bloom"
 	var fallback: Variant = boss_data.get("fallback_until_implemented", null)
@@ -824,6 +826,8 @@ func _build_boss(data: Dictionary) -> void:
 			_spawn_vine_lash(boss_id)
 		"pulse_maw":
 			_spawn_pulse_maw(boss_id)
+		"sentinel":
+			_spawn_sentinel(boss_id)
 		"built_from":
 			# An unimplemented boss uses its built_from entity as an explicitly
 			# Proposed placeholder, never as an approved enemy.
@@ -881,6 +885,17 @@ func _spawn_gnawer(boss_id: String) -> void:
 	add_child(gnawer)
 	gnawer.defeated.connect(_on_boss_defeated)
 	boss = gnawer
+
+
+func _spawn_sentinel(boss_id: String) -> void:
+	var sentinel := SentinelBoss.new()
+	sentinel.position = boss_pos
+	sentinel.name = "Sentinel"
+	sentinel.set_meta("boss_id", boss_id)
+	sentinel.set_player(player)
+	add_child(sentinel)
+	sentinel.defeated.connect(_on_boss_defeated)
+	boss = sentinel
 
 
 func _spawn_bloom(boss_id: String, placeholder: bool) -> void:
@@ -993,6 +1008,10 @@ func _update_hud() -> void:
 	elif not boss_defeated and boss is VineLash:
 		var vine := boss as VineLash
 		hud_status.text = "Vine Lash %d/%d  •  %s" % [vine.health, vine.max_health(), vine.phase_name()]
+	elif not boss_defeated and boss is SentinelBoss:
+		var sentinel := boss as SentinelBoss
+		hud_status.text = "Sentinel %d/%d  •  %s" % [
+			sentinel.health, sentinel.max_health(), sentinel.phase_name()]
 	elif not boss_defeated and boss is BloomBoss:
 		hud_status.text = "Bloom %d/%d  •  %s" % [
 			int(boss.get("health")), int(boss.call("max_health")), str(boss.call("phase_name"))]
@@ -1008,6 +1027,9 @@ func _update_hud() -> void:
 			return
 		if boss is VineLash:
 			hud_status.text = "The Vine Lash has fallen — the passage is clear"
+			return
+		if boss is SentinelBoss:
+			hud_status.text = "The Sentinel is quiet — the passage is clear"
 			return
 		if boss is PulseMawBoss:
 			hud_status.text = "The Pulse Maw is quiet — the passage is clear"
@@ -1223,6 +1245,13 @@ func _demo_gate() -> void:
 		else:
 			_demo_maw_steer(upper_passage, 8.0)
 		return
+	if boss is SentinelBoss:
+		var upper_passage := Vector2(1460.0, 180.0)
+		if player.global_position.distance_to(upper_passage) < 20.0:
+			_advance_demo(3)
+		else:
+			_demo_maw_steer(upper_passage, 8.0)
+		return
 	if player.global_position.x > gate_end_x + 90.0:
 		_advance_demo(3)
 		return
@@ -1255,6 +1284,9 @@ func _demo_combat() -> void:
 		player.demo_dir = steer.limit_length(22.0) / 22.0
 		player.demo_attack_pressed = gnawer.is_vulnerable() \
 			and d <= PlayerController.BURST_RANGE - 8.0 and player.can_attack()
+		return
+	if boss is SentinelBoss:
+		_demo_sentinel_steer(boss as SentinelBoss)
 		return
 	# BloomBoss keeps its weak-window gate; the built_from Predator fallback
 	# has no window and may burst whenever able to pay.
@@ -1321,6 +1353,36 @@ func _demo_maw_combat(maw: PulseMawBoss) -> void:
 	_demo_maw_steer(_demo_maw_target, 6.0)
 
 
+func _demo_sentinel_steer(sentinel: SentinelBoss) -> void:
+	var home := sentinel.global_position
+	var p := player.global_position
+	var safe_point := home + Vector2(-86.0, 0.0)
+	if sentinel.is_vulnerable():
+		player.demo_attack_pressed = p.distance_to(home) <= PlayerController.BURST_RANGE - 8.0 \
+			and player.can_attack()
+		_demo_maw_steer(safe_point, 5.0)
+		return
+	if sentinel.phase == "telegraph" or sentinel.phase == "attack":
+		# Pick one side at lock onset and keep it through the committed shot;
+		# frame-by-frame flank switching can oscillate instead of dodging.
+		if _demo_maw_lock != sentinel.locked_target:
+			_demo_maw_lock = sentinel.locked_target
+			var direction := (sentinel.locked_target - sentinel.beam_start).normalized()
+			if direction.length_squared() < 0.5:
+				direction = Vector2.RIGHT
+			var perpendicular := direction.orthogonal()
+			var arena := Rect2(1300.0, 115.0, 560.0, 390.0)
+			var a := (sentinel.locked_target + perpendicular * 145.0).clamp(arena.position, arena.end)
+			var b := (sentinel.locked_target - perpendicular * 145.0).clamp(arena.position, arena.end)
+			_demo_maw_target = a if p.distance_to(a) > p.distance_to(b) else b
+		player.demo_attack_pressed = false
+		_demo_maw_steer(_demo_maw_target, 5.0)
+	else:
+		_demo_maw_lock = Vector2.INF
+		player.demo_attack_pressed = false
+		_demo_maw_steer(safe_point, 5.0)
+
+
 func _demo_facts() -> Dictionary:
 	return {
 		"map_id": str(map_data.get("id", "")),
@@ -1329,7 +1391,7 @@ func _demo_facts() -> Dictionary:
 		"completion_count": 1 if completion_marker != null else 0,
 		"boss_defeated": boss_defeated,
 		"boss_type": "Predator" if boss is Predator \
-			else ("BloomBoss" if boss is BloomBoss else "unknown"),
+			else ("Sentinel" if boss is SentinelBoss else ("BloomBoss" if boss is BloomBoss else "unknown")),
 		"boss_health": int(boss.get("health")) if boss != null else -1,
 		"bursts": _bursts,
 		"nutrition": float(player.nutrition) if player != null else -1.0,
