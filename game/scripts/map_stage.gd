@@ -1012,7 +1012,13 @@ func _update_hud() -> void:
 	if hud_status == null or player == null:
 		return
 	if not gate_open():
-		hud_status.text = "Feed three motes, then evolve at the alcove (gate closed)"
+		var absorbed := 0
+		for mote in motes:
+			if mote.consumed:
+				absorbed += 1
+		var guide := "Press E at the alcove to evolve" if player.can_evolve() \
+			else "Hold E near a mote, then press E at the alcove"
+		hud_status.text = "Motes absorbed: %d/%d  •  %s (gate closed)" % [absorbed, motes.size(), guide]
 	elif not boss_defeated and boss is PulseMawBoss:
 		hud_status.text = "Pulse Maw %d/%d  •  %s  •  Energy %.1f/%.0f" % [
 			int(boss.get("health")), int(boss.call("max_health")), str(boss.call("phase_name")),

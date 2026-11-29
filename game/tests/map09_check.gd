@@ -797,7 +797,7 @@ func _case_convergence_hud_lifecycle() -> void:
 	var victory_text := stage.hud_status.text
 	var ok := evolved and above_half_landed and crossing_landed and victory_landed \
 		and above_half and at_half and stage.boss_defeated \
-		and closed_text == "Feed three motes, then evolve at the alcove (gate closed)" \
+		and closed_text == "Motes absorbed: 0/3  •  Hold E near a mote, then press E at the alcove (gate closed)" \
 		and full_text == "The Convergence 12/12  •  idle" \
 		and above_half_text == "The Convergence 7/12  •  exposed" \
 		and half_text == "The Convergence 6/12  •  Second wind  •  exposed" \

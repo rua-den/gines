@@ -2,16 +2,17 @@ extends SceneTree
 ## Headless regression check for the sequential Campaign mode.
 ##
 ## The campaign owns nine self-contained map stages and advances only when the
-## current stage reports a boss defeat. Every case drives the real instanced
-## scene by calling _process() directly (no physics-frame race), and the pure
-## evaluate_campaign(facts) rule is pinned by named negative fixtures.
+## current stage reports a boss defeat. Most campaign cases drive the real
+## scene by calling _process() directly; feeding uses ordinary keyboard events
+## through the stage's real player and physics. Pure verdict rules have named
+## negative fixtures.
 ##
 ## Run:
 ##   godot --headless --audio-driver Dummy --path game \
 ##     --script res://tests/campaign_check.gd
 ## Exit code 0 = all cases pass, 1 = at least one failure.
 
-const EXPECTED_CASES := 13
+const EXPECTED_CASES := 15
 const CAMPAIGN_SCENE := "res://scenes/campaign.tscn"
 const MENU_SCENE := "res://scenes/main_menu.tscn"
 
@@ -420,6 +421,119 @@ func _case_pure_verdict_on_real_state() -> void:
 
 # ------------------------------------------------------------------- entry
 
+func _feed_key(code: Key, pressed: bool) -> void:
+	if Input.is_physical_key_pressed(code) == pressed:
+		return
+	var event := InputEventKey.new()
+	event.physical_keycode = code
+	event.pressed = pressed
+	Input.parse_input_event(event)
+	Input.flush_buffered_events()
+
+
+func _release_swim_keys() -> void:
+	for key: Key in [KEY_W, KEY_A, KEY_S, KEY_D]:
+		_feed_key(key, false)
+
+
+func _swim_to(p: PlayerController, target: Vector2) -> bool:
+	for i in range(390):
+		var seek := target - p.global_position - p.velocity * 0.18
+		_feed_key(KEY_A, seek.x < -5.0)
+		_feed_key(KEY_D, seek.x > 5.0)
+		_feed_key(KEY_W, seek.y < -5.0)
+		_feed_key(KEY_S, seek.y > 5.0)
+		if p.global_position.distance_to(target) <= 10.0:
+			_release_swim_keys()
+			return true
+		await physics_frame
+	_release_swim_keys()
+	return false
+
+
+func _case_feeding_count_from_real_keys() -> void:
+	var run := _make_campaign()
+	var stage := run.get("current_stage") as MapStage
+	var p := stage.player
+	var motes := stage.motes
+	await _frames(3)
+	var first_text := stage.hud_status.text
+	var first_row_fits := stage.hud_status.get_minimum_size().x <= stage.hud_status.size.x \
+		and stage.hud_status.get_minimum_size().y <= stage.hud_status.size.y
+	var normal_input := not p.demo_active
+	var approached_edge := await _swim_to(p, motes[0].global_position + Vector2(-68.0, 0.0))
+	await _frames(10)
+	_feed_key(KEY_E, true)
+	await _frames(10)
+	var partial_count := stage.hud_status.text
+	var partial := motes[0].progress > 0.0 and not motes[0].consumed and p.nutrition == 0.0
+
+	# Keep E held but swim out before the 0.75s channel completes.
+	_feed_key(KEY_A, true)
+	await _frames(30)
+	_feed_key(KEY_A, false)
+	_feed_key(KEY_E, false)
+	await _frames(2)
+	var cancelled_count := stage.hud_status.text
+	var cancelled := is_zero_approx(motes[0].progress) and not motes[0].consumed and p.nutrition == 0.0
+
+	var reached := true
+	var after_each: Array[String] = []
+	var kept := false
+	for i in range(motes.size()):
+		var mote := motes[i]
+		var got_to_mote := await _swim_to(p, mote.global_position)
+		reached = reached and got_to_mote
+		_feed_key(KEY_E, true)
+		await _frames(49)
+		_feed_key(KEY_E, false)
+		await _frames(2)
+		after_each.append(stage.hud_status.text)
+		reached = reached and mote.consumed
+		if i == 0:
+			var retry_triggered := p.take_damage(PlayerController.MAX_HEALTH, stage.boss.global_position)
+			await _frames(2)
+			kept = retry_triggered and not p.evolved and not p.dead and mote.consumed \
+				and p.global_position.distance_to(Vector2(300.0, 500.0)) <= 1.0 \
+				and is_equal_approx(p.nutrition, 10.0) and stage.hud_status.text == after_each[0]
+
+	var reached_alcove := await _swim_to(p, stage.zone.global_position)
+	_feed_key(KEY_E, true)
+	await _frames(3)
+	_feed_key(KEY_E, false)
+	var evolved_hint := stage.hud_status.text
+	var before := "Motes absorbed: 0/3  •  Hold E near a mote, then press E at the alcove (gate closed)"
+	var first := "Motes absorbed: 1/3  •  Hold E near a mote, then press E at the alcove (gate closed)"
+	var second := "Motes absorbed: 2/3  •  Hold E near a mote, then press E at the alcove (gate closed)"
+	var ready := "Motes absorbed: 3/3  •  Press E at the alcove to evolve (gate closed)"
+	var ok := normal_input and first_row_fits and approached_edge and partial and cancelled \
+		and first_text == before and partial_count == before and cancelled_count == before \
+		and reached and after_each == [first, second, ready] and kept and reached_alcove \
+		and p.evolved and evolved_hint == "Predator: 2/2 HP  •  J: Burst when close, then back off"
+	_check("mote HUD follows real keyboard channel, retry and evolution", ok,
+		"initial=%s partial=%s cancellation=%s after=%s retry=%s evolved=%s fit=%s paths=%s" % [
+			first_text, partial, cancelled, after_each, kept, evolved_hint, first_row_fits,
+			[approached_edge, reached, reached_alcove]])
+	run.free()
+
+
+func _case_feeding_total_from_stage_data() -> void:
+	var stage := (load(EXPECTED_PATHS[0]) as PackedScene).instantiate() as MapStage
+	stage.mote_positions.append(Vector2(460.0, 420.0))
+	get_root().add_child(stage)
+	await _frames(3)
+	var initial := stage.hud_status.text
+	stage.player.nutrition = PlayerController.EVOLVE_COST
+	await _frames(2)
+	var separate := stage.hud_status.text
+	var ok := stage.motes.size() == 4 \
+		and initial == "Motes absorbed: 0/4  •  Hold E near a mote, then press E at the alcove (gate closed)" \
+		and separate == "Motes absorbed: 0/4  •  Press E at the alcove to evolve (gate closed)"
+	_check("feeding total comes from the stage and nutrition is not a count", ok,
+		"initial=%s ready-with-nutrition=%s" % [initial, separate])
+	stage.free()
+
+
 func _init() -> void:
 	await _frames(2)
 	_campaign = _make_campaign()
@@ -439,6 +553,9 @@ func _init() -> void:
 	await _case_pure_verdict_on_real_state()
 	if _campaign != null and is_instance_valid(_campaign):
 		_campaign.free()
+	await _frames(2)
+	await _case_feeding_count_from_real_keys()
+	await _case_feeding_total_from_stage_data()
 	await _frames(2)
 	if _passed + _failed != EXPECTED_CASES:
 		_failed += 1
