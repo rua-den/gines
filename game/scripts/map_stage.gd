@@ -23,7 +23,7 @@ const PLAYER_SCENE := "res://scenes/player.tscn"
 const SUPPORTED_MAP_IDS := ["map01", "map03", "map02", "map04", "map05", "map06", "map07", "map08", "map09"]
 ## map04's Pulse Maw now has a distinct playable three-beat runtime boss;
 ## other proposed encounters retain their documented, labeled fallbacks.
-const SUPPORTED_BOSS_IDS := ["rot_bloom", "the_pulse_maw", "the_convergence", "the_vine_lash", "the_gnawer", "the_sentinel"]
+const SUPPORTED_BOSS_IDS := ["rot_bloom", "the_pulse_maw", "the_convergence", "the_vine_lash", "the_gnawer", "the_sentinel", "the_last_overgrowth"]
 const SUPPORTED_BUILT_FROM := "Predator"
 const SUPPORTED_OBSTACLE_KINDS := ["static_slab", "gate", "hazard_zone"]
 ## Implemented upgrade grants (schema v1 whitelist). Adding an id here is an
@@ -398,6 +398,8 @@ func _boss_kind(boss_data: Dictionary) -> String:
 		return "pulse_maw"
 	if boss_id == "the_sentinel":
 		return "sentinel"
+	if boss_id == "the_last_overgrowth":
+		return "overgrowth"
 	if SUPPORTED_BOSS_IDS.has(boss_id):
 		return "rot_bloom"
 	var fallback: Variant = boss_data.get("fallback_until_implemented", null)
@@ -828,6 +830,8 @@ func _build_boss(data: Dictionary) -> void:
 			_spawn_pulse_maw(boss_id)
 		"sentinel":
 			_spawn_sentinel(boss_id)
+		"overgrowth":
+			_spawn_overgrowth(boss_id)
 		"built_from":
 			# An unimplemented boss uses its built_from entity as an explicitly
 			# Proposed placeholder, never as an approved enemy.
@@ -896,6 +900,17 @@ func _spawn_sentinel(boss_id: String) -> void:
 	add_child(sentinel)
 	sentinel.defeated.connect(_on_boss_defeated)
 	boss = sentinel
+
+
+func _spawn_overgrowth(boss_id: String) -> void:
+	var overgrowth := OvergrowthBoss.new()
+	overgrowth.position = boss_pos
+	overgrowth.name = "LastOvergrowth"
+	overgrowth.set_meta("boss_id", boss_id)
+	overgrowth.set_player(player)
+	add_child(overgrowth)
+	overgrowth.defeated.connect(_on_boss_defeated)
+	boss = overgrowth
 
 
 func _spawn_bloom(boss_id: String, placeholder: bool) -> void:
@@ -1012,6 +1027,10 @@ func _update_hud() -> void:
 		var sentinel := boss as SentinelBoss
 		hud_status.text = "Sentinel %d/%d  •  %s" % [
 			sentinel.health, sentinel.max_health(), sentinel.phase_name()]
+	elif not boss_defeated and boss is OvergrowthBoss:
+		var overgrowth := boss as OvergrowthBoss
+		hud_status.text = "Last Overgrowth %d/%d  •  %s" % [
+			overgrowth.health, overgrowth.max_health(), overgrowth.phase_name()]
 	elif not boss_defeated and boss is BloomBoss:
 		hud_status.text = "Bloom %d/%d  •  %s" % [
 			int(boss.get("health")), int(boss.call("max_health")), str(boss.call("phase_name"))]
@@ -1030,6 +1049,9 @@ func _update_hud() -> void:
 			return
 		if boss is SentinelBoss:
 			hud_status.text = "The Sentinel is quiet — the passage is clear"
+			return
+		if boss is OvergrowthBoss:
+			hud_status.text = "The Last Overgrowth has released — the passage is clear"
 			return
 		if boss is PulseMawBoss:
 			hud_status.text = "The Pulse Maw is quiet — the passage is clear"
@@ -1252,6 +1274,14 @@ func _demo_gate() -> void:
 		else:
 			_demo_maw_steer(upper_passage, 8.0)
 		return
+	if boss is OvergrowthBoss:
+		# Actually cross the open membrane, while steering toward the first
+		# visible gap if the boss engages on approach.
+		if player.global_position.x > gate_end_x + 55.0:
+			_advance_demo(3)
+		else:
+			_demo_overgrowth_steer(boss as OvergrowthBoss, gate_end_x + 75.0, false)
+		return
 	if player.global_position.x > gate_end_x + 90.0:
 		_advance_demo(3)
 		return
@@ -1287,6 +1317,9 @@ func _demo_combat() -> void:
 		return
 	if boss is SentinelBoss:
 		_demo_sentinel_steer(boss as SentinelBoss)
+		return
+	if boss is OvergrowthBoss:
+		_demo_overgrowth_steer(boss as OvergrowthBoss, boss_pos.x - 50.0, true)
 		return
 	# BloomBoss keeps its weak-window gate; the built_from Predator fallback
 	# has no window and may burst whenever able to pay.
@@ -1351,6 +1384,16 @@ func _demo_maw_combat(maw: PulseMawBoss) -> void:
 					best = score
 					_demo_maw_target = place
 	_demo_maw_steer(_demo_maw_target, 6.0)
+
+
+func _demo_overgrowth_steer(overgrowth: OvergrowthBoss, target_x: float, allow_burst: bool) -> void:
+	var y := overgrowth.global_position.y
+	if overgrowth.gap_active():
+		y = overgrowth.gap_center_y
+	var steer := Vector2(target_x, y) - player.global_position - player.velocity * 0.18
+	player.demo_dir = steer.limit_length(24.0) / 24.0
+	player.demo_attack_pressed = allow_burst and overgrowth.is_vulnerable() and player.can_attack() \
+		and player.global_position.distance_to(overgrowth.global_position) <= PlayerController.BURST_RANGE - 8.0
 
 
 func _demo_sentinel_steer(sentinel: SentinelBoss) -> void:

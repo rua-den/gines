@@ -53,7 +53,7 @@ an observed automated PASS with its human feel check open
 | 05 The Calcium Vault | 5 slabs + planned hazard | `body_contraction` → dash (no) | The Vine Lash (no) | `GDF §7` contraction/dash | Dash is a shortcut, not a gate | **Open** — early-tier contraction placed mid-game |
 | 06 The Budding Field | 5 slabs | run + jump + strike (no) | The Gnawer (no) | `GDF §7` later movement | Existing burst still works | **Open** — dash precedes run/jump in the listed ladder |
 | 07 The Neural Bloom | 4 slabs + planned band | double-jump + glide + veil (no) | The Sentinel (no) | `GDF §7` gliding/hiding | Veil optional; two routes | **Open** — early-tier hiding placed late |
-| 08 The Passage | 4 slabs + planned membrane | `integrated_form` (no) | The Last Overgrowth (no) | `DEV §6` final stage; `GDF §12` | Mother guides, never fights; any prior weapon works | aligned to ending; build variety Open |
+| 08 The Passage | 4 slabs + planned membrane | `integrated_form` (no) | The Last Overgrowth (yes — alternating constriction gaps, 1.6 s open core) | `DEV §6` final stage; `GDF §12` | Evolution opens the membrane; stock J works; mother guides, never fights | engineering experiment; build variety and birth cinematic Open |
 | 09 The Convergence | 5 slabs + planned membrane | `final_form` → `integrated_form` (no) | The Convergence (yes — FinalBoss, two-phase) | `DEV §6` ante-birth encounter; spec/plan 2026-11-21 | Gate needs evolution; energy regenerates; shelter retry resets a 12-HP boss to full | aligned; upgrade planned + boss implemented → `partial`; birth cinematic Open |
 
 ## Cross-map checks

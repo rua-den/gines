@@ -1,19 +1,15 @@
 extends SceneTree
 ## Headless rule check for the parameterized map08 stage ("The Passage").
 ##
-## Eighteen named cases. map08 is the FINAL, explicitly labeled placeholder
-## finale:
+## Map08 is a distinct constriction encounter with planned late-game grants:
 ##   - `integrated_form` and `combo_mastery` are PLANNED grants, accepted only
 ##     because the scene acknowledges them, the JSON says engine_status=planned
 ##     and a non-empty fallback exists. They are NEVER claimed as implemented;
 ##     they are reported as `placeholder_grants`.
-##   - the planned boss `the_last_overgrowth` has NO built_from, so its documented
-##     Rot Bloom fallback resolves to a clearly LABELED BloomBoss placeholder
-##     (Proposed, design-only — never an approved enemy or art).
-##   - the `final_membrane` obstacle is a PLANNED `gate`, built by the existing
-##     builder as an INERT static slab (hide-on-defeat pattern). It is a
-##     placeholder, NOT an implemented birth gate: no birth cinematic and no
-##     combo input exist, and complete_text says so honestly.
+##   - `the_last_overgrowth` independently telegraphs two occupied rectangles
+##     around a swim-safe gap, then accepts ordinary J while the core is open.
+##   - the PLANNED final membrane uses the implemented evolution-open fallback;
+##     the birth cinematic and combo input are not part of this runtime.
 ##   - the signature geometry is a constriction (upper slab y 60..580, lower
 ##     slab y 720..980) leaving a 140 px low route at y 580..720. The traversal
 ##     case swims through that gap with the existing movement controller and
@@ -24,7 +20,7 @@ extends SceneTree
 ##     --script res://tests/map08_check.gd
 ## Exit code 0 = all cases pass, 1 = at least one failure.
 
-const EXPECTED_CASES := 18
+const EXPECTED_CASES := 22
 const MAP_RES := "res://resources/maps/map08.json"
 const STAGE_SCENE := "res://scenes/map08.tscn"
 const EXPECTED_ID := "map08"
@@ -286,8 +282,8 @@ func _case_gate_placeholder_closed_then_open() -> void:
 	var gate_fallback := str(gate_obstacle.get("fallback_until_implemented", ""))
 	var gate := _stage.get("gate") as StaticBody2D
 	var p: Node = _stage.get("player")
-	# The gate is a PLANNED membrane built as an inert static slab, not a birth
-	# gate. No birth cinematic / combo input node may exist in the stage.
+	# The planned birth membrane uses a static collider that opens on ordinary
+	# evolution; no birth cinematic / combo input node may exist in the stage.
 	var placeholder_ok: bool = json_has_gate and gate_id == "final_membrane" \
 		and gate_status == "planned" and not gate_fallback.is_empty() \
 		and gate is StaticBody2D \
@@ -386,32 +382,18 @@ func _case_planned_grants_are_placeholders() -> void:
 			json_status, json_fallback])
 
 
-func _case_boss_is_labeled_placeholder() -> void:
+func _case_distinct_boss() -> void:
 	var boss: Node = _stage.get("boss") if _stage != null else null
-	var boss_id := str((_json.get("boss", {}) as Dictionary).get("id", ""))
-	var with_fallback := _failures({"boss_id": boss_id, "has_fallback": true})
-	var without_fallback := _failures({"boss_id": boss_id, "has_fallback": false})
-	var label_node: Node = boss.get_node_or_null("PlaceholderLabel") if boss != null else null
-	var label_text := str((label_node as Label).text) if label_node is Label else ""
-	var honest: bool = label_text.find("PLACEHOLDER") != -1 \
-		and label_text.find(boss_id) != -1 \
-		and label_text.find("not approved") != -1
-	var ok: bool = boss_id == "the_last_overgrowth" and boss is BloomBoss \
-		and int(boss.get("health")) == BloomBoss.MAX_HEALTH \
-		and boss.name == "BossPlaceholder" \
-		and bool(boss.get_meta("placeholder", false)) \
-		and str(boss.get_meta("boss_id", "")) == boss_id \
-		and honest and with_fallback.is_empty() \
-		and _has(without_fallback, "unsupported")
-	_check("planned boss is a labeled BloomBoss placeholder", ok,
-		"boss_id=%s boss=%s name=%s placeholder=%s meta=%s health=%s label=%s with_fb=%s without_fb=%s" % [
-			boss_id,
-			boss.get_script().get_global_name() if boss != null and boss.get_script() != null else "<none>",
-			boss.name if boss != null else "<none>",
-			boss.get_meta("placeholder", false) if boss != null else "?",
-			boss.get_meta("boss_id", "") if boss != null else "?",
-			boss.get("health") if boss != null else "?",
-			label_text, with_fallback, without_fallback])
+	var data := _json.get("boss", {}) as Dictionary
+	var boss_id := str(data.get("id", ""))
+	var kind := str(boss.get_script().get_global_name()) if boss != null and boss.get_script() != null else ""
+	var supported := _failures({"boss_id": boss_id, "has_fallback": false})
+	var ok := boss != null and boss_id == "the_last_overgrowth" and kind == "OvergrowthBoss" \
+		and boss.name == "LastOvergrowth" and not bool(boss.get_meta("placeholder", false)) \
+		and str(boss.get_meta("boss_id", "")) == boss_id and int(boss.get("health")) == 6 \
+		and str(data.get("engine_status", "")) == "implemented" and supported.is_empty()
+	_check("Map08 spawns a supported Last Overgrowth, not a Bloom placeholder", ok,
+		"id=%s script=%s engine_status=%s validation=%s" % [boss_id, kind, data.get("engine_status"), supported])
 
 
 func _case_burst_window() -> void:
@@ -452,6 +434,9 @@ func _case_completion_marker() -> void:
 	# BloomBoss emits `defeated` synchronously; MapStage handles it in the same
 	# call, so poll immediately instead of racing frame scheduling under load.
 	var defeated: bool = bool(_stage.get("boss_defeated")) if _stage != null else false
+	var overgrowth := boss as OvergrowthBoss
+	var quiet: bool = overgrowth != null and not overgrowth.is_vulnerable() \
+		and not overgrowth.gap_active() and overgrowth.constriction_rects().is_empty()
 	var markers := 0
 	if _stage != null:
 		for child in _stage.get_children():
@@ -465,7 +450,7 @@ func _case_completion_marker() -> void:
 	var bad_early := _failures({"marker_before_defeat": true})
 	var bad_count := _failures({"completion_count": 0})
 	var bad_boss := _failures({"boss_defeated": false})
-	var ok: bool = not marker_before and defeated and markers == 1 \
+	var ok: bool = not marker_before and defeated and quiet and markers == 1 \
 		and not _has(good, "completion") and _has(bad_early, "completion") \
 		and _has(bad_count, "completion") and _has(bad_boss, "completion")
 	_check("completion marker waits for the boss to fall", ok,
@@ -734,6 +719,152 @@ func _case_same_frame_rebuild_has_no_duplicates() -> void:
 
 # ------------------------------------------------------------------- entry
 
+func _wait_for_phase(boss: OvergrowthBoss, want: String, limit: int) -> bool:
+	for i in range(limit):
+		if boss.phase == want:
+			return true
+		await physics_frame
+	return boss.phase == want
+
+
+func _set_swim_y(player: PlayerController, target_y: float) -> void:
+	var seek := target_y - player.global_position.y - player.velocity.y * 0.18
+	Input.action_release("move_down")
+	Input.action_release("move_up")
+	if seek > 5.0:
+		Input.action_press("move_down")
+	elif seek < -5.0:
+		Input.action_press("move_up")
+
+
+func _case_constriction_real_controls() -> void:
+	var boss := _stage.boss as OvergrowthBoss
+	var player := _stage.player
+	player.demo_active = false
+	player.nutrition = PlayerController.EVOLVE_COST + 1.0
+	var evolved := player.evolve()
+	await _frames(2)
+	player.global_position = Vector2(1780.0, 650.0)
+	player.velocity = Vector2.ZERO
+	player.health = PlayerController.MAX_HEALTH
+	player.set("_invuln", 0.0)
+	boss.reset()
+	var body_shape := (player.get_node("CollisionShape2D") as CollisionShape2D).shape as CircleShape2D
+	var geometry_ok := body_shape != null and is_equal_approx(body_shape.radius, OvergrowthBoss.PLAYER_RADIUS)
+	var controls_ok := evolved and _stage.gate.collision_layer == 0 and not _stage.gate.visible
+	var exposed_ok := true
+	var trace: Array[String] = []
+	for center in [545.0, 755.0]:
+		var old_boss_health := boss.health
+		var warned := await _wait_for_phase(boss, "telegraph", 35)
+		var expected := [Rect2(1450.0, 340.0, 470.0, center - 85.0 - 340.0),
+			Rect2(1450.0, center + 85.0, 470.0, 960.0 - center - 85.0)]
+		var gap := Vector2(player.global_position.x, center)
+		var edges := boss.constriction_rects()
+		geometry_ok = geometry_ok and warned and edges == expected \
+			and not boss.constriction_hits(gap) \
+			and not boss.constriction_hits(gap + Vector2(0.0, -30.0)) \
+			and not boss.constriction_hits(gap + Vector2(0.0, 30.0)) \
+			and boss.constriction_hits(gap + Vector2(0.0, -30.2)) \
+			and boss.constriction_hits(gap + Vector2(0.0, 30.2)) \
+			and not boss.constriction_hits(Vector2(1410.0, center - 85.0 + 40.0)) \
+			and boss.constriction_hits(Vector2(1415.0, center - 85.0 + 35.0)) \
+			and boss.constriction_hits(Vector2(1460.0, center - 90.0), 0.0) \
+			and not boss.constriction_hits(Vector2(1449.0, center - 90.0), 0.0) \
+			and boss.phase_name().contains("upper" if center < 650.0 else "lower")
+		for i in range(80):
+			if boss.phase == "attack":
+				break
+			_set_swim_y(player, center)
+			await physics_frame
+		var y_at_fire := player.global_position.y
+		geometry_ok = geometry_ok and boss.phase == "attack" and boss.constriction_rects() == edges
+		controls_ok = controls_ok and absf(y_at_fire - center) <= 30.0
+		for i in range(25):
+			if boss.phase == "exposed":
+				break
+			_set_swim_y(player, center)
+			await physics_frame
+		var open_at := Engine.get_physics_frames()
+		controls_ok = controls_ok and boss.phase == "exposed" and player.health == PlayerController.MAX_HEALTH
+		player.energy = 0.0
+		player.set("_burst_cooldown", 0.0)
+		exposed_ok = exposed_ok and boss.constriction_rects().is_empty() and boss.is_vulnerable() \
+			and boss.phase_name().contains("wait for charge") and not boss.phase_name().contains("J now")
+		player.energy = PlayerController.MAX_ENERGY
+		exposed_ok = exposed_ok and boss.phase_name().contains("J now")
+		Input.action_press("attack")
+		await _frames(2)
+		Input.action_release("attack")
+		var burst_landed := boss.health == old_boss_health - 1
+		for i in range(105):
+			if boss.phase != "exposed":
+				break
+			_set_swim_y(player, 650.0)
+			await physics_frame
+		var open_frames := int(Engine.get_physics_frames() - open_at)
+		controls_ok = controls_ok and burst_landed and absf(player.global_position.y - 650.0) <= 15.0
+		exposed_ok = exposed_ok and open_frames >= 95 and open_frames <= 97 \
+			and not boss.is_vulnerable()
+		trace.append("gap=%.0f yAtFire=%.1f open=%d frames J=%s neutralY=%.1f" % [
+			center, y_at_fire, open_frames, burst_landed, player.global_position.y])
+	Input.action_release("move_down")
+	Input.action_release("move_up")
+	_check("both painted gap pairs match finite circular damage bounds", geometry_ok, str(trace))
+	_check("stock input reaches both gaps, returns to neutral and lands real J", controls_ok, str(trace))
+	_check("open core is safe for 1.60s and J is readiness-aware", exposed_ok, str(trace))
+
+
+func _case_constriction_damage_and_shelter() -> void:
+	var boss := _stage.boss as OvergrowthBoss
+	var player := _stage.player
+	player.global_position = Vector2(1770.0, 570.0)
+	player.velocity = Vector2.ZERO
+	player.health = PlayerController.MAX_HEALTH
+	player.set("_invuln", 0.0)
+	boss.reset()
+	var warned := await _wait_for_phase(boss, "telegraph", 35)
+	var entered_attack := await _wait_for_phase(boss, "attack", 60)
+	await _frames(1)
+	var starts_safe := player.health == PlayerController.MAX_HEALTH
+	Input.action_press("move_down")
+	for i in range(12):
+		if player.health < PlayerController.MAX_HEALTH:
+			break
+		await physics_frame
+	Input.action_release("move_down")
+	var was_hit := player.health == PlayerController.MAX_HEALTH - 1
+	var still_attacking := boss.phase == "attack"
+	# Remove base invulnerability to prove the boss itself throttles the attack.
+	player.set("_invuln", 0.0)
+	player.global_position = Vector2(1770.0, 650.0)
+	player.velocity = Vector2.ZERO
+	var opened := await _wait_for_phase(boss, "exposed", 25)
+	var one_hit := player.health == PlayerController.MAX_HEALTH - 1
+	# One legitimately fatal hit emits the existing player death signal, and
+	# that invokes the actual stage's shelter retry, not a test direct call.
+	var nutrition := player.nutrition
+	player.health = 1
+	player.set("_invuln", 0.0)
+	boss.reset()
+	boss.health = 2
+	var armed := await _wait_for_phase(boss, "telegraph", 35)
+	for i in range(65):
+		if player.global_position.distance_to(CHECKPOINT) <= EPS:
+			break
+		await physics_frame
+	var at_shelter := player.global_position.distance_to(CHECKPOINT) <= EPS
+	var restored := at_shelter and player.evolved and not player.dead \
+		and player.health == PlayerController.MAX_HEALTH and is_equal_approx(player.nutrition, nutrition) \
+		and _stage.gate_open() and _stage.gate.collision_layer == 0 and not _stage.gate.visible \
+		and boss.health == 6 and boss.phase == "idle" \
+		and boss.constriction_rects().is_empty() and is_equal_approx(boss.gap_center_y, 545.0)
+	_check("late entry takes one hit; fatal constriction resets through real shelter",
+		warned and entered_attack and starts_safe and was_hit and still_attacking and opened and one_hit and armed and restored,
+		"warned=%s startsSafe=%s hit=%s attacking=%s opened=%s oneHit=%s shelter=%s" % [
+			warned, starts_safe, was_hit, still_attacking, opened, one_hit, restored])
+
+
 func _init() -> void:
 	await _frames(2)
 	_json = _read_json(MAP_RES)
@@ -745,7 +876,7 @@ func _init() -> void:
 	await _case_motes_and_zone()
 	await _case_gate_placeholder_closed_then_open()
 	await _case_planned_grants_are_placeholders()
-	await _case_boss_is_labeled_placeholder()
+	await _case_distinct_boss()
 	await _case_burst_window()
 	await _case_completion_marker()
 	await _case_retry_preserves_progress()
@@ -757,6 +888,8 @@ func _init() -> void:
 	await _case_unknown_json_key_rejected()
 	await _case_note_annotation_is_accepted()
 	await _case_same_frame_rebuild_has_no_duplicates()
+	await _case_constriction_real_controls()
+	await _case_constriction_damage_and_shelter()
 	if _stage != null and is_instance_valid(_stage):
 		_stage.queue_free()
 	await _frames(2)

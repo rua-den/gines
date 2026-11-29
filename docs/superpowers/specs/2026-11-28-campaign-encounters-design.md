@@ -12,7 +12,7 @@
 | 05 — Vine Lash | Paint the full horizontal tendril lane before the sweep; evade above or below, J during recoil | Minimize attack footprint near the right pillar; do not make dash a key |
 | 06 — Gnawer | A floor/room silhouette travels under a drawn path, then commits to a locatable bite; evade perpendicular and hit underside | Keep floor/ceiling and player traversability intact; strike is optional or stays unimplemented |
 | 07 — Sentinel | Tracking beam visibly stops tracking before fire; move perpendicular or behind actual solid cover | The line used to prove occlusion must be the line drawn; ordinary swim remains sufficient |
-| 08 — Overgrowth | Two constriction edges advertise a gap, then stay clear on the open core | The current attack approach is left of the final membrane; preserve ordinary J reach, expose no fake gap and don't move the cinematic |
+| 08 — Overgrowth | Two constriction edges advertise a gap, then stay clear on the open core | Enter from the left, evolve to open and cross the membrane, then use ordinary J on the boss side; no fake gap or cinematic change |
 | 09 — Convergence | Retain genuine second wind until a separate integration skill is playable | Optional mastery cannot deny the finale; birth remains Open |
 
 **Acceptance (each phase):** Exact base/commit, red→green test, normal stage entry, attack occupancy/visual correspondence, ordinary movement dodge and real J success, real shelter retry, correct next stage, earlier/remaining route regression, independent advisor review. Test legibility in an actual app window at standard and larger sizes; engineering playback is not an owner feel test. Preserve JSON fallback until code is run and do not confuse implemented experimental runtime with confirmed design.

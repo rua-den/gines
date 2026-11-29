@@ -48,9 +48,9 @@
       "id": "final_membrane",
       "kind": "gate",
       "rect": [1700, 60, 40, 920],
-      "role": "last membrane; opens only when the overgrowth is defeated",
+      "role": "planned final membrane; the current playable gate opens when the player evolves",
       "engine_status": "planned",
-      "fallback_until_implemented": "Use the implemented hide-on-defeat gate pattern from the Rot Bloom arena."
+      "fallback_until_implemented": "Open on ordinary evolution so the player can swim past the membrane into stock burst range; no birth gate or cinematic yet."
     }
   ],
   "upgrade": {
@@ -70,14 +70,13 @@
     "id": "the_last_overgrowth",
     "name": "The Last Overgrowth",
     "kind": "hostile_organism",
-    "engine_status": "planned",
-    "loop": "A tangled cellular mass that alternates constriction and opening a soft core.",
+    "engine_status": "implemented",
+    "loop": "Two visible regions alternate leaving an upper or lower swim-safe gap, then clear entirely as the soft core opens.",
     "weak_window": "1.6 s while the core is open between constrictions.",
     "gate_requires": ["spike_ring", "energy_pool"],
     "retry_rule": "shelter",
     "softlock_fallback": "The mother guides but never fights; energy regenerates, and the spike burst alone can finish the fight if later parts are absent.",
-    "fallback_until_implemented": "Use the Rot Bloom loop with a larger body and a final-hall backdrop.",
-    "solution": "Read the constriction rhythm, then spend any earned offensive unlock during the open core."
+    "solution": "Swim into the advertised gap, then close in and use ordinary J during the open core."
   },
   "deferred_world_fields": {
     "visual_identity": { "value": null, "status": "Open" },

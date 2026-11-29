@@ -309,14 +309,14 @@ ordinary burst. The separate sensor tripwire band remains an inert slab; no veil
 glide, or double-jump skill is implemented. This is an engineering experiment,
 not approved art, owner feel, or a milestone PASS.
 
-`res://scenes/map08.tscn` ("The Passage") is the runnable **finale placeholder**:
-its `integrated_form` and `combo_mastery` grants are planned-only and load just
-as explicitly acknowledged placeholders (fallback: swim/grip/burst), not
-implemented abilities or combo inputs; its planned boss `the_last_overgrowth`
-uses the labeled BloomBoss **Proposed placeholder** and its `final_membrane` is
-a planned gate built as an inert slab. This is a signpost toward birth, not a
-milestone PASS or approved art — the birth cinematic remains **Open** (no birth
-sequence is implemented).
+`res://scenes/map08.tscn` ("The Passage") has a distinct **Last Overgrowth**
+encounter: the two drawn constriction regions leave a 170 px gap that alternates
+between upper and lower lanes. Ordinary swimming fits; J works within reach
+during the 1.6-second open core. The unchanged 140 px low passage and the
+evolution-open membrane let the player reach the encounter without upgraded
+movement. `integrated_form` and `combo_mastery` remain planned-grant
+placeholders. Map08 leads to Map09; the birth cinematic stays **Open**. This
+runtime is not owner-approved art, feel, or a milestone PASS.
 
 `res://scenes/map09.tscn` ("The Convergence") is the runnable **ante-birth final
 boss stage**: its boss `the_convergence` is implemented and resolves to the new
