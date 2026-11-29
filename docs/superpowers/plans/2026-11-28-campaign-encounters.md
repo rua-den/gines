@@ -92,5 +92,9 @@ Each boss should demand a different readable dodge and still admit the earlier s
 - A different no-context AI player tested the normal Linux game after the mote counter at `f7a307fb641bdcc69b81000a1ef463dd1efb1cce`. It read 3/3 and evolved using ordinary controls, then stopped in Map01 after six shelter returns. The player never saw the Predator below 2/2; no map was cleared in this attempt and it did not reach the ending/title. This does not change the earlier run that cleared 01–03 and reached Map04, nor the exact scripted 01–09 result.
 - The faster supported screen capture confirmed the correct native window but still took about 1.24 s end-to-end versus about 1.5 s for the bound capture. The fight continued while observing and deciding; this setup is not suitable for concluding how difficult it is for a human. The current cue mentions J and proximity but does not visibly indicate effective range or cooldown. Consider observing this with a human before changing any combat behavior. Do not repeat identical input tooling just to obtain a pass.
 
+## Early Predator range and J readiness
+
+The [Map01/02 Campaign HUD polish](2026-11-29-predator-hud-feedback.md) passed engineering verification. The existing attack rules and balance are unchanged; the prior blind runs remain incomplete.
+
 ## Follow-up
 Drifter/Splitter variants and permanent final-form integration remain explicit follow-up; no rework to Map03 or birth. Windows feel and player/owner gameplay approval are separate from engineering tests. No assumption that a pre-existing pilot or green test verifies campaign gameplay.

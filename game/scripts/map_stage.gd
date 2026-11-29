@@ -1046,7 +1046,22 @@ func _update_hud() -> void:
 		hud_status.text = "Bloom %d/%d  •  %s" % [
 			int(boss.get("health")), int(boss.call("max_health")), str(boss.call("phase_name"))]
 	elif not boss_defeated and boss is Predator and not boss_fallback_label.is_empty():
-		if show_campaign_objective:
+		if show_campaign_objective and map_id in ["map01", "map02"]:
+			var predator := boss as Predator
+			var distance := player.global_position.distance_to(predator.global_position)
+			var burst_hint := ""
+			if distance > PlayerController.BURST_RANGE:
+				burst_hint = "Out of range — swim closer"
+			elif player.can_attack():
+				burst_hint = "In range — Press J to burst"
+			else:
+				burst_hint = "In range — burst not ready; wait to recover"
+			# Replace the generic campaign hint with live feedback only on the two
+			# early Predator encounters. Combat range/readiness remain authoritative
+			# in PlayerController; this is presentation only.
+			hud_status.text = "Predator: %d/%d HP  •  %s" % [
+				predator.health, Predator.MAX_HEALTH, burst_hint]
+		elif show_campaign_objective:
 			hud_status.text = "Predator: %d/%d HP  •  J: Burst when close, then back off" % [
 				(boss as Predator).health, Predator.MAX_HEALTH]
 		else:

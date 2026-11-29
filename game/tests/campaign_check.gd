@@ -200,8 +200,8 @@ func _case_predator_objective_only_in_campaign() -> void:
 		and not standalone.boss_fallback_label.is_empty() \
 		and not standalone.has_node("UI/CampaignRetryNotice")
 	_check("Predator objective is scoped to Campaign", closed_ok and fit and unchanged \
-		and full == "Predator: 2/2 HP  •  J: Burst when close, then back off" \
-		and hurt == "Predator: 1/2 HP  •  J: Burst when close, then back off",
+		and full == "Predator: 2/2 HP  •  Out of range — swim closer" \
+		and hurt == "Predator: 1/2 HP  •  Out of range — swim closer",
 		"gate_closed=%s initial='%s' hurt='%s' fits=%s standalone='%s'" % [
 			closed_ok, full, hurt, fit, standalone.hud_status.text])
 	standalone.free()
@@ -509,7 +509,7 @@ func _case_feeding_count_from_real_keys() -> void:
 	var ok := normal_input and first_row_fits and approached_edge and partial and cancelled \
 		and first_text == before and partial_count == before and cancelled_count == before \
 		and reached and after_each == [first, second, ready] and kept and reached_alcove \
-		and p.evolved and evolved_hint == "Predator: 2/2 HP  •  J: Burst when close, then back off"
+		and p.evolved and evolved_hint == "Predator: 2/2 HP  •  Out of range — swim closer"
 	_check("mote HUD follows real keyboard channel, retry and evolution", ok,
 		"initial=%s partial=%s cancellation=%s after=%s retry=%s evolved=%s fit=%s paths=%s" % [
 			first_text, partial, cancelled, after_each, kept, evolved_hint, first_row_fits,

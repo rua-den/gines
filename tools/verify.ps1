@@ -107,6 +107,7 @@ try {
     Invoke-Check "regression: map08 stage rules" @("--headless", "--audio-driver", "Dummy", "--path", "game", "--script", "res://tests/map08_check.gd") 'ALL PASS' | Out-Null
     Invoke-Check "regression: map09 stage rules" @("--headless", "--audio-driver", "Dummy", "--path", "game", "--script", "res://tests/map09_check.gd") 'ALL PASS' | Out-Null
     Invoke-Check "regression: campaign rules" @("--headless", "--audio-driver", "Dummy", "--path", "game", "--script", "res://tests/campaign_check.gd") 'ALL PASS' | Out-Null
+    Invoke-Check "regression: early Predator HUD feedback" @("--headless", "--audio-driver", "Dummy", "--path", "game", "--script", "res://tests/predator_hud_feedback_check.gd") 'ALL PASS' | Out-Null
 
     Invoke-Check "map01 demo autopilot (feed/evolve/slab/boss/completion)" @("--headless", "--audio-driver", "Dummy", "--path", "game", "res://scenes/map01.tscn", "--", "--map01-demo") 'MAP01 RESULT: PASS' | Out-Null
     Invoke-Check "campaign autopilot (map01 -> map09 -> birth signpost)" @("--headless", "--audio-driver", "Dummy", "--path", "game", "res://scenes/campaign.tscn", "--", "--campaign-demo") 'CAMPAIGN RESULT: PASS' | Out-Null
