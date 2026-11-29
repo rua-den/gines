@@ -17,7 +17,7 @@ extends SceneTree
 ##     --script res://tests/map09_check.gd
 ## Exit code 0 = all cases pass, 1 = at least one failure.
 
-const EXPECTED_CASES := 19
+const EXPECTED_CASES := 20
 const MAP_RES := "res://resources/maps/map09.json"
 const BOSS_SCRIPT := "res://scripts/final_boss.gd"
 const STAGE_SCENE := "res://scenes/map09.tscn"
@@ -768,6 +768,46 @@ func _case_player_full_traversal() -> void:
 
 # ------------------------------------------------------------------- entry
 
+func _case_convergence_hud_lifecycle() -> void:
+	# Fresh normal Map09: other cases have intentionally mutated _stage.
+	var stage := _make_stage()
+	var final_boss := stage.boss as FinalBoss if stage != null else null
+	if final_boss == null or stage.player == null or stage.hud_status == null:
+		_check("Convergence HUD identifies every encounter state", false, "missing stage, boss, player or HUD")
+		if stage != null:
+			stage.queue_free()
+		return
+	await _frames(2)
+	var closed_text := stage.hud_status.text
+	stage.player.nutrition = PlayerController.EVOLVE_COST
+	var evolved := stage.player.evolve()
+	await _frames(2)
+	var full_text := stage.hud_status.text
+	final_boss.phase = "exposed"
+	var above_half_landed := final_boss.take_damage(5)
+	await _frames(2)
+	var above_half_text := stage.hud_status.text
+	var above_half := not final_boss.second_wind and final_boss.health == 7
+	var crossing_landed := final_boss.take_damage(1)
+	await _frames(2)
+	var half_text := stage.hud_status.text
+	var at_half := final_boss.second_wind and final_boss.health == 6
+	var victory_landed := final_boss.take_damage(6)
+	await _frames(2)
+	var victory_text := stage.hud_status.text
+	var ok := evolved and above_half_landed and crossing_landed and victory_landed \
+		and above_half and at_half and stage.boss_defeated \
+		and closed_text == "Feed three motes, then evolve at the alcove (gate closed)" \
+		and full_text == "The Convergence 12/12  •  idle" \
+		and above_half_text == "The Convergence 7/12  •  exposed" \
+		and half_text == "The Convergence 6/12  •  Second wind  •  exposed" \
+		and victory_text == "The Convergence has fallen — the path opens toward birth"
+	_check("Convergence HUD identifies every encounter state", ok,
+		str([closed_text, full_text, above_half_text, half_text, victory_text]))
+	stage.queue_free()
+	await _frames(1)
+
+
 func _init() -> void:
 	await _frames(2)
 	_json = _read_json(MAP_RES)
@@ -792,6 +832,7 @@ func _init() -> void:
 	await _case_runtime_copy_drift()
 	await _case_unsupported_ids_rejected()
 	await _case_player_full_traversal()
+	await _case_convergence_hud_lifecycle()
 	if _stage != null and is_instance_valid(_stage):
 		_stage.queue_free()
 	await _frames(2)

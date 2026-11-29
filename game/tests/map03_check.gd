@@ -329,7 +329,7 @@ func _case_boss_hud_shows_real_max_health() -> void:
 		text = str(hud.get("text"))
 	var expected := "Bloom %d/%d" % [int(boss.get("health")), int(boss.call("max_health"))] \
 		if boss != null and boss.has_method("max_health") else ""
-	var ok: bool = expected != "" and text.contains(expected) and text.contains("/6")
+	var ok: bool = expected != "" and text == expected + "  •  idle" and text.contains("/6")
 	_check("Boss HUD uses the boss's real max health", ok,
 		"hud='%s' expected='%s'" % [text, expected])
 
@@ -371,6 +371,9 @@ func _case_completion_marker() -> void:
 		boss.call("take_damage", BloomBoss.MAX_HEALTH)
 	await _frames(2)
 	var defeated: bool = bool(_stage.get("boss_defeated")) if _stage != null else false
+	var hud: Label = _stage.get("hud_status") as Label if _stage != null else null
+	var victory_text := hud.text if hud != null else ""
+	var correct_status := victory_text == "The Rot Bloom has withered — the alcove is complete"
 	var markers := 0
 	if _stage != null:
 		for child in _stage.get_children():
@@ -384,12 +387,12 @@ func _case_completion_marker() -> void:
 	var bad_early := _failures({"marker_before_defeat": true})
 	var bad_count := _failures({"completion_count": 0})
 	var bad_boss := _failures({"boss_defeated": false})
-	var ok: bool = not marker_before and defeated and markers == 1 \
+	var ok: bool = not marker_before and defeated and markers == 1 and correct_status \
 		and not _has(good, "completion") and _has(bad_early, "completion") \
 		and _has(bad_count, "completion") and _has(bad_boss, "completion")
 	_check("completion marker waits for the boss to fall", ok,
-		"before=%s defeated=%s markers=%d failures=%s" % [
-			marker_before, defeated, markers, good])
+		"before=%s defeated=%s markers=%d HUD=%s failures=%s" % [
+			marker_before, defeated, markers, victory_text, good])
 
 
 func _case_retry_preserves_progress() -> void:

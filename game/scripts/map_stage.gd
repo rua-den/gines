@@ -1031,6 +1031,11 @@ func _update_hud() -> void:
 		var overgrowth := boss as OvergrowthBoss
 		hud_status.text = "Last Overgrowth %d/%d  •  %s" % [
 			overgrowth.health, overgrowth.max_health(), overgrowth.phase_name()]
+	elif not boss_defeated and boss is FinalBoss:
+		var convergence := boss as FinalBoss
+		var wind := "  •  Second wind" if convergence.second_wind else ""
+		hud_status.text = "The Convergence %d/%d%s  •  %s" % [
+			convergence.health, convergence.max_health(), wind, convergence.phase_name()]
 	elif not boss_defeated and boss is BloomBoss:
 		hud_status.text = "Bloom %d/%d  •  %s" % [
 			int(boss.get("health")), int(boss.call("max_health")), str(boss.call("phase_name"))]
@@ -1052,6 +1057,9 @@ func _update_hud() -> void:
 			return
 		if boss is OvergrowthBoss:
 			hud_status.text = "The Last Overgrowth has released — the passage is clear"
+			return
+		if boss is FinalBoss:
+			hud_status.text = "The Convergence has fallen — the path opens toward birth"
 			return
 		if boss is PulseMawBoss:
 			hud_status.text = "The Pulse Maw is quiet — the passage is clear"
