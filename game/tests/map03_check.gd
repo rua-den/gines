@@ -370,6 +370,11 @@ func _case_completion_marker() -> void:
 		boss.phase = "exposed"
 		boss.call("take_damage", BloomBoss.MAX_HEALTH)
 	await _frames(2)
+	# The defeat signal and marker settle during physics, but the victory label is
+	# refreshed by MapStage._process(). Cross both process boundaries around the
+	# signal so the status pass after defeat is observed before asserting copy.
+	await process_frame
+	await process_frame
 	var defeated: bool = bool(_stage.get("boss_defeated")) if _stage != null else false
 	var hud: Label = _stage.get("hud_status") as Label if _stage != null else null
 	var victory_text := hud.text if hud != null else ""
